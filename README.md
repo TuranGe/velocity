@@ -1,69 +1,50 @@
-<div align="center">
+# velocity
 
-# ⚡ Velocity
+A minimal, distraction-free focus timer built for developers and students. The time you put in counts towards your tasks, your stats and, if you want company, your team.
 
-**A minimal, distraction-free focus timer built for developers and students.**
+[How it works](https://turange.vercel.app/projects/velocity) · [Report a bug](https://github.com/TuranGe/velocity/issues)
 
-[![SvelteKit](https://img.shields.io/badge/SvelteKit-FF3E00?style=flat&logo=svelte&logoColor=white)](https://kit.svelte.dev)
-[![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![GSAP](https://img.shields.io/badge/GSAP-88CE02?style=flat&logo=greensock&logoColor=white)](https://gsap.com)
+![The focus timer during a session](docs/timer.webp)
 
-[Live Demo](#) · [Report Bug](https://github.com/TuranGe/velocity/issues) · [Request Feature](https://github.com/TuranGe/velocity/issues)
+## What it does
 
-</div>
+- Runs Pomodoro sessions with short and long breaks.
+- Links tasks to sessions. They complete themselves as the focus time adds up.
+- Keeps all-time stats, with weekly, monthly and all-time leaderboards.
+- Lets you create a team, or join one with an invite code.
+- Plays lo-fi and nature sounds that adjust when a break starts.
+- Sends a notification when a session ends while the tab is in the background.
+- Shows your live Discord activity on your profile.
+- Speaks English and Turkish, in a light and a dark theme.
 
----
+![The weekly leaderboard, with demo data](docs/leaderboard.webp)
 
-## ✨ Features
-
-| Feature | Description |
-|---|---|
-| 🎯 **Pomodoro Timer** | Structured 25-minute focus sessions with short and long break modes |
-| 📋 **Task Tracking** | Link tasks to sessions — they auto-complete as focus time accumulates |
-| 📊 **Stats Dashboard** | All-time session counts, minutes focused, and task completion rates |
-| 🏆 **Global Leaderboard** | Weekly, monthly, and all-time rankings across all users |
-| 🤝 **Teams** | Create or join teams with invite codes, compete together |
-| 🌐 **i18n** | Full English / Turkish support — switch language in one click |
-| 🎵 **Ambient Audio** | Built-in lo-fi and nature sounds that auto-adjust to break modes |
-| 🎨 **Adaptive Theme** | Dark and light modes with smooth GSAP-powered transitions |
-| 🔔 **Notifications** | Browser notifications when a session finishes (tab in background) |
-| 💬 **Discord Integration** | Link your Discord account to show live activity on your profile |
-
----
-
-## 🚀 Quick Start
+## Run it
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/TuranGe/velocity.git
 cd velocity
-
-# 2. Install all dependencies (run once)
 npm run install:all
-
-# 3. Start everything with a single command
 npm run dev
 ```
 
-That's it. Two servers start automatically:
+The frontend opens at `http://localhost:5173`, the API at `http://localhost:3717`.
 
-- **Frontend** → http://localhost:5173
-- **Backend API** → http://localhost:3717
-
----
-
-## 🛠 Available Scripts
-
-| Command | Description |
+| Command | What it does |
 |---|---|
-| `npm run dev` | Start backend (watch mode) and frontend (hot reload) concurrently |
-| `npm run start` | Production mode — backend + frontend preview |
-| `npm run build` | Build the frontend for production |
-| `npm run install:all` | Install dependencies for root, backend, and frontend |
+| `npm run dev` | Starts backend and frontend, both reloading on changes |
+| `npm run start` | Runs both the way they go into production |
+| `npm run build` | Builds the frontend |
+| `npm run install:all` | Installs everything for root, backend and frontend |
 
----
+## How it is built
 
-## 🗂 Project Structure
+| Layer | Technology |
+|---|---|
+| Frontend | [SvelteKit](https://svelte.dev), animated with [GSAP](https://gsap.com) |
+| Backend | [Node.js](https://nodejs.org) and [Express](https://expressjs.com) |
+| Database | [SQLite](https://www.sqlite.org) in memory through [sql.js](https://sql.js.org), with a snapshot on disk after every write |
+| Sign-in | JSON Web Tokens, and Discord OAuth2 if you want it |
 
 ```
 velocity/
@@ -85,9 +66,26 @@ velocity/
         └── routes/           ← Pages: home, /stats, /leaderboard, /teams, /profile
 ```
 
----
+## Settings
 
-## 🔌 API Reference
+Create a `.env` file in `backend/` and `frontend/` for optional integrations.
+
+**backend/.env**
+```env
+JWT_SECRET=your_secret_here
+DISCORD_BOT_TOKEN=your_bot_token       # Optional — enables Discord presence
+```
+
+**frontend/.env**
+```env
+VITE_DISCORD_CLIENT_ID=your_client_id  # Optional — enables Discord OAuth login
+VITE_DISCORD_REDIRECT=http://localhost:5173/auth/discord
+VITE_API_URL=http://localhost:3717
+```
+
+See [`OAUTH_SETUP.md`](./OAUTH_SETUP.md) for a full Discord OAuth walkthrough.
+
+## API
 
 All endpoints are prefixed with `/api`.
 
@@ -134,42 +132,6 @@ DELETE /api/teams/:id/leave         Leave a team
 GET    /api/discord/presence/:id    Fetch live Discord presence for a user
 ```
 
----
+## License
 
-## ⚙️ Environment Variables
-
-Create a `.env` file in `backend/` and `frontend/` for optional integrations.
-
-**backend/.env**
-```env
-JWT_SECRET=your_secret_here
-DISCORD_BOT_TOKEN=your_bot_token       # Optional — enables Discord presence
-```
-
-**frontend/.env**
-```env
-VITE_DISCORD_CLIENT_ID=your_client_id  # Optional — enables Discord OAuth login
-VITE_DISCORD_REDIRECT=http://localhost:5173/auth/discord
-VITE_API_URL=http://localhost:3717
-```
-
-See [`OAUTH_SETUP.md`](./OAUTH_SETUP.md) for a full Discord OAuth walkthrough.
-
----
-
-## 🧩 Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | [SvelteKit](https://kit.svelte.dev) |
-| Animations | [GSAP](https://gsap.com) |
-| Backend | [Node.js](https://nodejs.org) + [Express](https://expressjs.com) |
-| Database | [SQLite](https://www.sqlite.org) via [sql.js](https://sql.js.org) |
-| Auth | JWT (JSON Web Tokens) |
-| Discord | [Lanyard API](https://github.com/Phineas/lanyard) + Discord OAuth2 |
-
----
-
-## 📄 License
-
-MIT © [TuranGe](https://github.com/TuranGe)
+[MIT](LICENSE)
