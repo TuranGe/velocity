@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { fly } from 'svelte/transition';
-  import { API_URL } from '$lib/stores/api';
   let profile = null;
   let loading = true;
   let error = null;
@@ -17,7 +16,7 @@
     loading = true;
     error = null;
     try {
-      const res = await fetch(`${API_URL}/api/users/${username}/profile`);
+      const res = await fetch(`/api/users/${encodeURIComponent(username)}/profile`);
       if (!res.ok) {
         error = res.status === 404 ? 'User not found.' : 'Could not load profile.';
         return;
@@ -106,7 +105,7 @@
           {#if profile.user.bio}
             <p class="hero-bio">{profile.user.bio}</p>
           {:else}
-            <p class="hero-bio muted">{No bio added yet.}</p>
+            <p class="hero-bio muted">No bio added yet.</p>
           {/if}
 
           <div class="hero-pills">
@@ -185,14 +184,14 @@
                     <span class="session-name">{formatMode(s.mode)}</span>
                     <span class="session-date">{fmtDate(s.completed_at)}</span>
                   </div>
-                  <span class="session-dur font-mono">{Math.round(s.duration / 60)}{m}</span>
+                  <span class="session-dur font-mono">{Math.round(s.duration / 60)}m</span>
                 </div>
               {/each}
             </div>
           {:else}
             <div class="empty-state-inner">
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <p>{No recorded sessions yet.}</p>
+              <p>No recorded sessions yet.</p>
             </div>
           {/if}
         </section>
@@ -215,7 +214,7 @@
           </div>
 
           {#if discordLoading}
-            <p class="muted-text">{Loading...}</p>
+            <p class="muted-text">Loading...</p>
           {:else if discordActivity}
             <div class="activity-list">
               {#if spotify}
@@ -253,11 +252,11 @@
                 </div>
               {/each}
               {#if !spotify && activities.length === 0}
-                <p class="muted-text">{No active activity right now.}</p>
+                <p class="muted-text">No active activity right now.</p>
               {/if}
             </div>
           {:else}
-            <p class="muted-text">{Discord activity unavailable. Make sure you have joined the server with the bot.}</p>
+            <p class="muted-text">Discord activity unavailable. Make sure you have joined the server with the bot.</p>
           {/if}
         </section>
       {/if}

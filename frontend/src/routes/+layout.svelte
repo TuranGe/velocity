@@ -8,7 +8,7 @@
   import Toaster from '$lib/components/Toaster.svelte';
   import WeeklySummaryModal from '$lib/components/WeeklySummaryModal.svelte';
   import { initGSAP } from '$lib/utils/gsap';
-  import { auth, userStats } from '$lib/stores/api';
+  import { auth, pageOwner, userStats } from '$lib/stores/api';
 
   let gsap;
   let wipeEl;
@@ -63,7 +63,7 @@
 <div class="layout-root">
   <Navbar />
   <main class="layout-content">
-    <slot />
+    {#key $pageOwner}<slot />{/key}
   </main>
 
   <!-- Bottom Tab Bar (mobile only) -->

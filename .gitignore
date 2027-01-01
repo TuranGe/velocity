@@ -1,8 +1,20 @@
 node_modules/
-package-lock.json
 .svelte-kit/
+frontend/build/
 dist/
+.vercel/
+
+# Secrets: only the .env.example templates belong in the repository
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Databases
+*.db
+*.db-*
 velocity.db.json
+*.db.json
+
+# Workspaces share the root lock file
+backend/package-lock.json
+frontend/package-lock.json

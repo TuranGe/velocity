@@ -10,34 +10,21 @@
   onMount(async () => {
     try {
       const code = $page.url.searchParams.get('code');
-      const mode = $page.url.searchParams.get('state');
+      const state = $page.url.searchParams.get('state');
 
-      if (!code) {
+      if (!code || !state) {
         error = "No authorization code received";
         loading = false;
         return;
       }
 
-      const response = await fetch('/api/auth/oauth/discord', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code })
-      });
+      const { purpose, user } = await auth.completeDiscord(code, state);
 
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Discord authentication failed');
-      }
-
-      const data = await response.json();
-
-      if (mode === 'link' && $auth.user) {
-        await auth.linkProvider('discord', data.provider_id, data.provider_id);
+      if (purpose === 'link') {
         toast.success("Discord account linked! 🎉");
         goto('/profile');
       } else {
-        await auth.oauth('discord', data.provider_id, data.email, data.username, data.profile_image);
-        toast.success(`Welcome, ${data.username}! 🎉`);
+        toast.success(`Welcome, ${user.username}! 🎉`);
         goto('/');
       }
     } catch (e) {

@@ -15,7 +15,7 @@ A minimal, distraction-free focus timer built for developers and students. The t
 - Plays lo-fi and nature sounds that adjust when a break starts.
 - Sends a notification when a session ends while the tab is in the background.
 - Shows your live Discord activity on your profile.
-- Speaks English and Turkish, in a light and a dark theme.
+- Comes in a light and a dark theme.
 
 ![The weekly leaderboard, with demo data](docs/leaderboard.webp)
 
@@ -24,18 +24,24 @@ A minimal, distraction-free focus timer built for developers and students. The t
 ```bash
 git clone https://github.com/TuranGe/velocity.git
 cd velocity
-npm run install:all
+npm install
+cp backend/.env.example backend/.env
 npm run dev
 ```
 
-The frontend opens at `http://localhost:5173`, the API at `http://localhost:3717`.
+The frontend opens at `http://localhost:5173`, the API at `http://localhost:3717`. The data goes into `backend/velocity.db`.
+
+To put it online, follow [`DEPLOY.md`](DEPLOY.md).
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts backend and frontend, both reloading on changes |
-| `npm run start` | Runs both the way they go into production |
+| `npm run dev:bot` | Starts the Discord presence bot (run `npm run install:all` first) |
+| `npm run start` | Runs the API and a preview of the built frontend |
 | `npm run build` | Builds the frontend |
-| `npm run install:all` | Installs everything for root, backend and frontend |
+| `npm test` | Runs the API tests |
+| `npm run db:seed` | Adds demo people and teams to the local database |
+| `npm run db:import` | Copies an old `velocity.db.json` into the database |
 
 ## How it is built
 
@@ -43,45 +49,38 @@ The frontend opens at `http://localhost:5173`, the API at `http://localhost:3717
 |---|---|
 | Frontend | [SvelteKit](https://svelte.dev), animated with [GSAP](https://gsap.com) |
 | Backend | [Node.js](https://nodejs.org) and [Express](https://expressjs.com) |
-| Database | [SQLite](https://www.sqlite.org) in memory through [sql.js](https://sql.js.org), with a snapshot on disk after every write |
+| Database | [SQLite](https://www.sqlite.org): a local file in development, [Turso](https://turso.tech) online |
+| Hosting | [Vercel](https://vercel.com), static pages plus one function for the API |
 | Sign-in | JSON Web Tokens, and Discord OAuth2 if you want it |
 
 ```
 velocity/
-├── package.json              ← Root config — runs both services with concurrently
+├── vercel.json               ← Build, routing and headers on Vercel
+├── api/index.js              ← Hands every /api request to the Express app
 │
 ├── backend/                  ← Node.js + Express REST API
-│   ├── server.js             ← Entry point (port 3717)
-│   ├── db.js                 ← SQLite database layer (via sql.js, runs in-memory)
-│   ├── middleware.js          ← Auth middleware (JWT)
-│   ├── routes/               ← Route handlers (auth, sessions, tasks, teams, etc.)
-│   └── velocity.db.json      ← Persisted database snapshot (auto-saved on write)
+│   ├── app.js                ← The Express app
+│   ├── server.js             ← Local entry point (port 3717)
+│   ├── config.js             ← Reads and checks the environment variables
+│   ├── db.js, migrations.js  ← Database access and tables
+│   ├── routes/               ← Route handlers (auth, sessions, tasks, teams, …)
+│   ├── scripts/              ← Migrate, seed, import
+│   └── tests/                ← API tests (node:test)
 │
-└── frontend/                 ← SvelteKit app
-    └── src/
-        ├── lib/
-        │   ├── components/   ← UI components (Timer, TaskPanel, Navbar, …)
-        │   ├── stores/       ← Svelte stores: timer, tasks, i18n, api, theme, audio
-        │   └── utils/        ← Helpers: GSAP, notifications, audio engine, stats
-        └── routes/           ← Pages: home, /stats, /leaderboard, /teams, /profile
+├── frontend/                 ← SvelteKit app, built to static files
+│   └── src/
+│       ├── lib/
+│       │   ├── components/   ← UI components (Timer, TaskPanel, Navbar, …)
+│       │   ├── stores/       ← Svelte stores: timer, tasks, api, theme, audio
+│       │   └── utils/        ← Helpers: GSAP, notifications, audio engine, stats
+│       └── routes/           ← Pages: home, /stats, /leaderboard, /teams, /profile
+│
+└── discord-bot/              ← Optional presence bot, runs on its own
 ```
 
 ## Settings
 
-Create a `.env` file in `backend/` and `frontend/` for optional integrations.
-
-**backend/.env**
-```env
-JWT_SECRET=your_secret_here
-DISCORD_BOT_TOKEN=your_bot_token       # Optional — enables Discord presence
-```
-
-**frontend/.env**
-```env
-VITE_DISCORD_CLIENT_ID=your_client_id  # Optional — enables Discord OAuth login
-VITE_DISCORD_REDIRECT=http://localhost:5173/auth/discord
-VITE_API_URL=http://localhost:3717
-```
+Everything is set in `backend/.env`. [`backend/.env.example`](backend/.env.example) lists every value. Only `JWT_SECRET` is required, and Discord sign-in and the presence bot switch themselves off when they aren't set up. The frontend needs no settings.
 
 See [`OAUTH_SETUP.md`](./OAUTH_SETUP.md) for a full Discord OAuth walkthrough.
 
@@ -92,44 +91,65 @@ All endpoints are prefixed with `/api`.
 ### Auth
 
 ```
-POST   /api/auth                    Register or log in (returns JWT)
+POST   /api/auth/register                 Create an account (returns tokens)
+POST   /api/auth/login                    Sign in
+POST   /api/auth/refresh                  Trade a refresh token for new tokens
+GET    /api/auth/me                       The signed-in user
+PATCH  /api/auth/me                       Update name, bio, photo or password
+POST   /api/auth/discord/start            Begin signing in with Discord
+POST   /api/auth/discord/link/start       Begin connecting Discord to the signed-in account
+POST   /api/auth/discord/complete         Finish either one
+```
+
+### Users
+
+```
+GET    /api/users/:username/profile       Public profile
+GET    /api/users/:id/avatar              Uploaded photo
 ```
 
 ### Sessions
 
 ```
-POST   /api/sessions                Record a completed focus session
-GET    /api/sessions/user/:id       Get stats + recent sessions for a user
+POST   /api/sessions                      Record a completed session
+GET    /api/sessions/me                   Your stats, recent sessions and streak
+GET    /api/sessions/last-week            Last calendar week
 ```
 
 ### Tasks
 
 ```
-GET    /api/tasks/:userId           List all tasks for a user
-POST   /api/tasks                   Create a new task
-PATCH  /api/tasks/:id               Update a task (done, text, pomodoros, …)
-DELETE /api/tasks/:id               Delete a task
+GET    /api/tasks                         Your tasks
+GET    /api/tasks/team/:teamId            Tasks of a team you are in
+POST   /api/tasks                         Create a task
+PATCH  /api/tasks/:id                     Update a task (done, text, spent)
+DELETE /api/tasks/:id                     Delete a task
 ```
 
 ### Leaderboard
 
 ```
-GET    /api/leaderboard             Global rankings (supports ?period=week|month|alltime)
+GET    /api/leaderboard                   Rankings (?period=week|month|alltime, search, limit, offset)
 ```
 
 ### Teams
 
 ```
-GET    /api/teams                   List all teams (supports ?search, ?category)
-POST   /api/teams                   Create a team (returns invite code)
-POST   /api/teams/join              Join a team with an invite code
-DELETE /api/teams/:id/leave         Leave a team
+GET    /api/teams                         List teams (?category, limit, offset)
+GET    /api/teams/:id                     One team with its members
+POST   /api/teams                         Create a team (returns invite code)
+POST   /api/teams/join                    Join a team with an invite code
+DELETE /api/teams/:id/leave               Leave a team
+POST   /api/teams/:id/transfer            Hand over leadership
+PATCH  /api/teams/:id/members/:userId/role  Change a role
+DELETE /api/teams/:id/members/:userId     Remove a member
+DELETE /api/teams/:id                     Delete a team
 ```
 
 ### Discord
 
 ```
-GET    /api/discord/presence/:id    Fetch live Discord presence for a user
+GET    /api/discord/presence/:discordId   Live presence of someone who connected Discord
 ```
 
 ## License
