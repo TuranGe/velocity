@@ -10,6 +10,11 @@ export function inviteCode(text) {
   return match ? match[1] : '';
 }
 
+/** The code of the invite page that is open at this address. Empty on any other page. */
+export function openInvite({ pathname, hash }) {
+  return /^\/join\/?$/.test(pathname) ? inviteCode(hash.slice(1)) : '';
+}
+
 const WAITING = 'velocity-pending-invite';
 
 // Signing in with Discord leaves the site, and its phone app may come back in another tab.

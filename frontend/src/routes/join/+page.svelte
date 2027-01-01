@@ -1,6 +1,6 @@
 <script context="module">
-  // The invite that was last used here, and by whom. It outlives the page, which is
-  // rebuilt when the account changes.
+  // The invite that was last open here, and who had it open. It outlives the page, which
+  // is rebuilt when the account changes.
   let last = {};
 </script>
 
@@ -9,7 +9,7 @@
   import { goto } from '$app/navigation';
   import { auth, joinTeamByCode } from '$lib/stores/api';
   import { toast } from '$lib/stores/toast';
-  import { inviteCode } from '$lib/utils/invite';
+  import { openInvite } from '$lib/utils/invite';
   import SignIn from '$lib/components/SignIn.svelte';
   import StatusPage from '$lib/components/StatusPage.svelte';
 
@@ -32,10 +32,13 @@
 
   function open() {
     attempt++;
-    code = inviteCode(location.href);
+    code = openInvite(location);
+    const user = $auth.user?.id;
+    // Somebody signed in elsewhere while the invite was open here, so they are asked first.
+    const ask = last.code === code && last.user !== user && !auth.signedInHere();
+    last = { code, user };
     if (!code) fail(BROKEN);
-    // Somebody else has signed in since the link was opened, so they are asked first.
-    else if (!$auth.user || (last.code === code && last.user !== $auth.user.id)) step = 'invited';
+    else if (!user || ask) step = 'invited';
     else join();
   }
 
@@ -46,7 +49,6 @@
 
   async function join() {
     const current = ++attempt;
-    last = { code, user: $auth.user.id };
     step = 'joining';
     let failure;
     try {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inviteCode, inviteLink, keepInvite, takeInvite } from '../src/lib/utils/invite.js';
+import { inviteCode, inviteLink, keepInvite, openInvite, takeInvite } from '../src/lib/utils/invite.js';
 
 const site = 'https://velocity.example';
 
@@ -32,6 +32,13 @@ test('anything else is not a code', () => {
   for (const text of ['', ' ', null, undefined, '#', `${site}/join`, `${site}/join#`, `${site}/teams#AB12C`, `${site}/joined#AB12C`, 'AB 12C', 'AB-12',
     `${site}/join#<img src=x>`, `${site}/join#AB12C/../x`, 'javascript:alert(1)', 'A'.repeat(41)])
     assert.equal(inviteCode(text), '', String(text));
+});
+
+test('only the invite page has an open invite', () => {
+  const at = path => openInvite(new URL(site + path));
+  for (const path of ['/join#AB12C', '/join/#ab12c', '/join?fbclid=x1#AB12C']) assert.equal(at(path), 'AB12C', path);
+  for (const path of ['/', '/join', '/join#', '/teams#AB12C', '/teams?next=/join#AB12C', '/teams#/join#AB12C', '/profile/join#AB12C', '//join#AB12C'])
+    assert.equal(at(path), '', path);
 });
 
 test('an invite waits for one Discord sign-in', () => {

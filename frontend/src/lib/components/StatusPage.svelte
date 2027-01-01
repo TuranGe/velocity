@@ -15,6 +15,7 @@
 <style>
   .page { min-height: calc(100dvh - 90px - var(--bottom-space)); align-items: center; justify-content: center; text-align: center; }
   section { align-items: center; max-width: 100%; }
+  h1 { text-wrap: balance; }
   .spinner { display: flex; animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
