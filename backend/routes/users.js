@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { wrap } from '../http.js';
+import { IS_FOCUS } from '../modes.js';
 
 const router = Router();
 
@@ -12,7 +13,7 @@ router.get('/:username/profile', wrap(async (req, res) => {
   );
   if (!user) return res.status(404).json({ error: 'User not found' });
   const [[stats], recentSessions, teams] = await Promise.all([
-    query('SELECT COUNT(*) as total_sessions, COALESCE(SUM(duration),0) as total_seconds FROM sessions WHERE user_id=?', [user.id]),
+    query(`SELECT COUNT(*) as total_sessions, COALESCE(SUM(duration),0) as total_seconds FROM sessions WHERE user_id=? AND ${IS_FOCUS}`, [user.id]),
     query('SELECT mode,duration,completed_at FROM sessions WHERE user_id=? ORDER BY completed_at DESC LIMIT 5', [user.id]),
     query('SELECT t.id,t.name,t.color,t.category FROM teams t JOIN team_members tm ON tm.team_id=t.id WHERE tm.user_id=?', [user.id]),
   ]);

@@ -6,8 +6,8 @@ import { api, db, person, PNG, team } from './helpers.js';
 const DAY = 86400;
 const now = () => Math.floor(Date.now() / 1000);
 let n = 0;
-const sessionAt = (p, at, duration = 1500) =>
-  db.run("INSERT INTO sessions (id, user_id, mode, duration, completed_at) VALUES (?,?,'focus',?,?)", [`s${++n}`, p.user.id, duration, at]);
+const sessionAt = (p, at, duration = 1500, mode = 'focus') =>
+  db.run('INSERT INTO sessions (id, user_id, mode, duration, completed_at) VALUES (?,?,?,?,?)', [`s${++n}`, p.user.id, mode, duration, at]);
 
 test('sessions are checked, counted per day and add up to a streak', async () => {
   const p = await person();
@@ -41,6 +41,49 @@ test('last week runs from Monday to Sunday', async () => {
   const { data } = await api('GET', '/api/sessions/last-week', { token: p.token });
   assert.deepEqual([data.stats.total_sessions, data.stats.total_seconds, data.streak], [2, 2400, 1]);
   assert.deepEqual([data.daily[0].sessions, data.daily[6].sessions], [1, 1]);
+});
+
+test('breaks are kept but never count as focus time', async () => {
+  const [p, rester] = [await person('worker'), await person('rester')];
+  const t = await team(p, 'Break Room');
+  await api('POST', '/api/teams/join', { token: rester.token, body: { invite_code: t.invite_code } });
+  const me = async (who) => (await api('GET', '/api/sessions/me', { token: who.token })).data;
+  const { weekStart } = (await api('GET', '/api/sessions/last-week', { token: p.token })).data;
+
+  // Today has every mode, yesterday only a break, and the day before a custom session.
+  for (const [mode, duration] of [['focus', 1500], ['custom', 600], ['short-break', 300], ['long-break', 900]])
+    assert.equal((await api('POST', '/api/sessions', { token: p.token, body: { mode, duration } })).status, 200);
+  await sessionAt(p, now() - DAY - 60, 300, 'short-break');
+  await sessionAt(p, now() - 2 * DAY - 60, 600, 'custom');
+  await sessionAt(rester, now() - 60, 300, 'short-break');
+  await sessionAt(rester, now() - 60, 900, 'long-break');
+
+  const mine = await me(p);
+  assert.deepEqual([mine.stats.total_sessions, mine.stats.total_seconds, mine.stats.focus_sessions], [3, 2700, 1]);
+  assert.deepEqual(mine.daily.map((d) => d.sessions), [0, 0, 0, 0, 1, 0, 2]);
+  assert.equal(mine.currentStreak, 1, 'a day with only a break ends the streak');
+  assert.deepEqual(mine.sessions.map((s) => s.mode).sort(), ['custom', 'custom', 'focus', 'long-break', 'short-break', 'short-break']);
+
+  const resting = await me(rester);
+  assert.deepEqual([resting.stats.total_sessions, resting.stats.total_seconds, resting.currentStreak, resting.sessions.length], [0, 0, 0, 2]);
+
+  for (const period of ['week', 'month', 'alltime']) {
+    const get = async (q) => (await api('GET', `/api/leaderboard?period=${period}&${q}`)).data.leaderboard;
+    assert.deepEqual((await get('search=worker')).map((r) => [r.sessions, r.total_seconds]), [[3, 2700]], period);
+    assert.deepEqual((await get('search=rester')).map((r) => [r.sessions, r.rank]), [[0, null]], period);
+    assert.ok(!(await get('limit=100')).some((r) => r.username === 'rester'), period);
+  }
+
+  const profile = (await api('GET', '/api/users/rester/profile')).data;
+  assert.deepEqual([profile.stats.total_sessions, profile.stats.total_seconds, profile.recentSessions.length], [0, 0, 2]);
+  const { members } = (await api('GET', `/api/teams/${t.id}`)).data.team;
+  assert.deepEqual(Object.fromEntries(members.map((m) => [m.username, m.sessions])), { worker: 3, rester: 0 });
+
+  await sessionAt(p, weekStart + 60, 1500);
+  await sessionAt(p, weekStart + 120, 300, 'short-break');
+  await sessionAt(p, weekStart + 6 * DAY, 900, 'long-break');
+  const last = (await api('GET', '/api/sessions/last-week', { token: p.token })).data;
+  assert.equal(last.daily[0].total_seconds, 1500);
 });
 
 test('tasks belong to their owner', async () => {

@@ -7,6 +7,7 @@
   import { timer } from '$lib/stores/timer';
   import { frequentTasks } from '$lib/stores/frequentTasks';
   import { toast } from '$lib/stores/toast';
+  import { isFocus } from '$lib/utils/modes';
 
   let showAuth = false;
   let newTaskText = '';
@@ -108,7 +109,9 @@
   <div class="intro">
     <h1>Build faster. Stay in flow.</h1>
     <p>
-      {#if selected.length === 1}
+      {#if selected.length && !isFocus($timer.mode)}
+        Task progress is paused during breaks.
+      {:else if selected.length === 1}
         This session counts towards “{selected[0].text}”.
       {:else if selected.length}
         This session counts towards {selected.length} selected tasks.

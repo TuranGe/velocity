@@ -11,6 +11,7 @@
   import { auth, pageOwner, userStats, recordSession, updateRemoteTask } from '$lib/stores/api';
   import { tasks } from '$lib/stores/tasks';
   import { toast } from '$lib/stores/toast';
+  import { isFocus } from '$lib/utils/modes';
   import {
     notifyTimerComplete, notifyTaskComplete, notifyLongBreakSuggestion,
     isNotificationSupported, getPermission, requestNotificationPermission
@@ -92,7 +93,7 @@
     const minutes = Math.floor(state.elapsed / 60);
     const delta = minutes - credited;
     credited = minutes;
-    if (delta > 0 && $tasks.some(task => task.selected && !task.done)) {
+    if (delta > 0 && isFocus(state.mode) && $tasks.some(task => task.selected && !task.done)) {
       tasks.addIncrementalTime(delta);
       // $tasks still holds the old progress here: it follows once this subscriber has returned.
       for (const task of get(tasks)) {
@@ -108,7 +109,7 @@
     const { mode, duration } = state.lastCompleted;
     timer.clearLastCompleted();
     if ($auth.user && (!startedBy || startedBy === $auth.user.id)) {
-      userStats.optimisticIncrement(duration);
+      if (isFocus(mode)) userStats.optimisticIncrement(duration);
       recordSession(mode, duration).then(() => userStats.refresh()).catch(() => {});
     }
     notifyTimerComplete(mode);
