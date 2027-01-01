@@ -66,8 +66,8 @@ export async function person(name = `user${++counter}`) {
   return { ...data, email, password };
 }
 
-export async function team(owner, name) {
-  const { status, data } = await api('POST', '/api/teams', { token: owner.token, body: { name } });
+export async function team(owner, name, { inviteOnly = false } = {}) {
+  const { status, data } = await api('POST', inviteOnly ? '/api/teams/invite-only' : '/api/teams', { token: owner.token, body: { name } });
   if (status !== 200) throw new Error(`team failed: ${status} ${JSON.stringify(data)}`);
   return data.team;
 }

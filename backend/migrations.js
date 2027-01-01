@@ -86,4 +86,16 @@ export const migrations = [
       `CREATE UNIQUE INDEX idx_one_leader_per_team ON team_members(team_id) WHERE role = 'leader'`,
     ],
   },
+  {
+    id: 2,
+    name: 'invite-only teams',
+    statements: [
+      // A team with a row here is invite-only. Its code is kept out of the teams table,
+      // because older deployments share this database and show everything in there.
+      `CREATE TABLE private_codes (
+        team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+        code    TEXT UNIQUE NOT NULL
+      )`,
+    ],
+  },
 ];
