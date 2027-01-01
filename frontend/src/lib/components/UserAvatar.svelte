@@ -1,50 +1,31 @@
 <script>
-  export let user = null;        // { username, profile_image }
-  export let size = 32;          // px
-  export let radius = '50%';     // border-radius
-  export let fontSize = null;    // override font size
+  export let user;
+  export let own = false;
+  export let size = '34px';
 </script>
 
-<div
-  class="ua-wrap"
-  style="
-    width:{size}px;
-    height:{size}px;
-    border-radius:{radius};
-    font-size:{fontSize ?? Math.round(size * 0.42)}px;
-  "
->
-  {#if user?.profile_image}
-    <img src={user.profile_image} alt={user?.username ?? ''} class="ua-img" />
+<span class:own style:--size={size} aria-hidden="true">
+  {#if user.profile_image}
+    <img src={user.profile_image} alt="" />
   {:else}
-    <span class="ua-initial">{(user?.username ?? '?').slice(0,1).toUpperCase()}</span>
+    {Array.from(user.username || '?')[0].toUpperCase()}
   {/if}
-</div>
+</span>
 
 <style>
-  .ua-wrap {
+  span {
     display: grid;
     place-items: center;
+    flex: none;
+    width: var(--size);
+    height: var(--size);
     overflow: hidden;
-    background: linear-gradient(145deg,
-      color-mix(in srgb, var(--accent) 18%, transparent),
-      var(--bg-elevated)
-    );
-    border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--dial);
+    color: var(--marks);
+    font-size: max(13px, calc(var(--size) * .43));
+    font-weight: 700;
   }
-
-  .ua-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .ua-initial {
-    font-weight: 800;
-    color: var(--accent);
-    line-height: 1;
-    letter-spacing: -0.02em;
-    user-select: none;
-  }
+  .own { background: var(--focus); color: var(--on-accent); }
+  img { width: 100%; height: 100%; object-fit: cover; }
 </style>

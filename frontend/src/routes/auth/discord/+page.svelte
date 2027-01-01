@@ -4,96 +4,45 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
-  let loading = true;
+  import { inviteLink, takeInvite } from '$lib/utils/invite';
+  import StatusPage from '$lib/components/StatusPage.svelte';
   let error = '';
+  let invite = '';
 
   onMount(async () => {
     try {
       const code = $page.url.searchParams.get('code');
       const state = $page.url.searchParams.get('state');
+      invite = takeInvite(localStorage, state);
 
       if (!code || !state) {
         error = "No authorization code received";
-        loading = false;
         return;
       }
 
       const { purpose, user } = await auth.completeDiscord(code, state);
 
       if (purpose === 'link') {
-        toast.success("Discord account linked! 🎉");
+        toast.success("Discord account linked!");
         goto('/profile');
       } else {
-        toast.success(`Welcome, ${user.username}! 🎉`);
-        goto('/');
+        toast.success(`Welcome, ${user.username}!`);
+        goto(invite ? inviteLink('', invite) : '/');
       }
     } catch (e) {
-      error = e.message || "Discord authentication failed"  ;
-      loading = false;
+      error = e.message || "Discord authentication failed";
     }
   });
 </script>
 
-<div class="auth-callback">
-  {#if loading}
-    <div class="loading">
-      <div class="spinner"></div>
-      <span>Connecting...</span>
-    </div>
-  {:else if error}
-    <div class="error-card">
-      <div class="error-icon">⚠️</div>
-      <h2>Authentication Error</h2>
-      <p>{error}</p>
-      <a href="/">← Return to Home</a>
-    </div>
+<svelte:head><title>Connect Discord | Velocity</title></svelte:head>
+<StatusPage title={error ? 'Discord connection failed' : 'Connecting to Discord'} busy={!error}>
+  {#if error}
+    <p role="alert">{error}</p>
+    {#if invite}
+      <a class="pill solid" href={inviteLink('', invite)}>Back to the invite</a>
+    {:else}
+      <a class="pill solid" href="/">Back to the timer</a>
+    {/if}
   {/if}
-</div>
-
-<style>
-  .auth-callback {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 60vh;
-    padding: 2rem;
-  }
-  .loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-  .spinner {
-    width: 32px;
-    height: 32px;
-    border: 2px solid var(--border-base);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .error-card {
-    max-width: 420px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-base);
-    border-radius: 20px;
-    padding: 2rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-    text-align: center;
-  }
-  .error-icon { font-size: 2rem; }
-  .error-card h2 { color: var(--text-primary); font-size: 1.1rem; }
-  .error-card p { color: var(--text-secondary); line-height: 1.6; font-size: 0.88rem; }
-  .error-card a {
-    color: var(--accent);
-    text-decoration: none;
-    font-size: 0.82rem;
-    margin-top: 0.25rem;
-  }
-</style>
+</StatusPage>

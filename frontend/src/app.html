@@ -3,17 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="%sveltekit.assets%/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="theme-color" content="#151614" />
 
-    <!-- Prevent flash of wrong theme -->
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600;700&display=swap" />
+    <style>html { background: #151614 } html[data-theme="light"] { background: #dcded8 }</style>
     <script>
       (function() {
         try {
           var saved = localStorage.getItem('velocity-theme');
           var preferred = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
           document.documentElement.setAttribute('data-theme', preferred);
+          document.querySelector('meta[name=theme-color]').content = preferred === 'light' ? '#dcded8' : '#151614';
         } catch(e) {}
       })();
     </script>

@@ -11,7 +11,7 @@ A minimal, distraction-free focus timer built for developers and students. The t
 - Runs Pomodoro sessions with short and long breaks.
 - Links tasks to sessions. They complete themselves as the focus time adds up.
 - Keeps all-time stats, with weekly, monthly and all-time leaderboards.
-- Lets you create a team, or join one with an invite code. An invite-only team shows its code to the leader and moderators alone.
+- Lets you create a team, and invite others with a link that adds them to it. An invite-only team shows its link to the leader and moderators alone.
 - Plays lo-fi and nature sounds that adjust when a break starts.
 - Sends a notification when a session ends while the tab is in the background.
 - Shows your live Discord activity on your profile.

@@ -1,6 +1,7 @@
 import { writable, get } from 'svelte/store';
 import { browser } from '$app/environment';
 import { setCachedProfilePhoto } from '$lib/utils/profilePhotoCache';
+import { keepInvite, openInvite } from '$lib/utils/invite';
 
 // Changes whenever somebody else may be looking at the page: after signing in or out,
 // here or in another tab. The layout rebuilds the page then, so that nothing of the
@@ -20,6 +21,7 @@ function createAuthStore() {
   // Goes up with every sign-in and sign-out. An answer that belongs to an earlier
   // session is dropped, so it can't bring that session back or act for someone else.
   let session = 0;
+  let signedInHere = false; // rather than in another tab
 
   const readUser = () => { try { return JSON.parse(localStorage.getItem('velocity-user')); } catch { return null; } };
   // All tabs share localStorage. This is false once another tab signed out or switched accounts.
@@ -28,13 +30,14 @@ function createAuthStore() {
   function changeSession() {
     session++;
     renewing = null;
+    signedInHere = false;
     setCachedProfilePhoto(''); // it belongs to the previous account
   }
 
   /** Takes over what another tab stored. */
   function adopt() {
     const switched = !ownsStorage();
-    if (switched) { session++; renewing = null; }
+    if (switched) { session++; renewing = null; signedInHere = false; }
     const user = readUser();
     const token = localStorage.getItem('velocity-token');
     set(user && token ? { user, token } : { user: null, token: null });
@@ -50,6 +53,7 @@ function createAuthStore() {
 
   function begin(data) {
     changeSession();
+    signedInHere = true;
     persist(data.user, data.token, data.refreshToken);
     set({ user: data.user, token: data.token });
     userStats.refresh();
@@ -68,6 +72,7 @@ function createAuthStore() {
   return {
     subscribe,
     session: () => session,
+    signedInHere: () => signedInHere,
     async register(username, email, password) {
       const data = await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, email, password }) });
       begin(data);
@@ -85,6 +90,7 @@ function createAuthStore() {
       const token = get({ subscribe }).token;
       const data = await apiFetch(link ? '/api/auth/discord/link/start' : '/api/auth/discord/start',
         { method: 'POST', body: '{}', token: link ? token : undefined });
+      keepInvite(localStorage, link ? '' : openInvite(window.location), new URL(data.url).searchParams.get('state'));
       window.location.href = data.url;
     },
     // Back from Discord: the server checks the code and answers with a session.

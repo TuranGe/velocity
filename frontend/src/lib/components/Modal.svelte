@@ -1,90 +1,62 @@
 <script>
-  import { fade, fly } from 'svelte/transition';
-  import { createEventDispatcher, onMount, onDestroy } from 'svelte';
-  import { browser } from '$app/environment';
-
+  import { createEventDispatcher } from 'svelte';
   export let show = false;
   export let wide = false;
-
+  export let label = 'Dialog';
   const dispatch = createEventDispatcher();
 
-  // Portal: move the modal node directly under <body>
-  // so no parent transform/overflow can clip or misplace it
-  let portalTarget;
-  let portalNode;
-
-  function portal(node) {
-    if (!browser) return {};
-    portalTarget = document.body;
-    portalTarget.appendChild(node);
-    return {
-      destroy() { if (node.parentNode) node.parentNode.removeChild(node); }
+  function open(node) {
+    const outside = event => {
+      if (event.target === node) dispatch('close');
     };
-  }
-
-  function onBackdrop(e) {
-    if (e.target === e.currentTarget) dispatch('close');
-  }
-
-  function onKey(e) {
-    if (e.key === 'Escape' && show) dispatch('close');
+    node.showModal();
+    node.addEventListener('click', outside);
+    return {
+      destroy() {
+        node.removeEventListener('click', outside);
+        node.close();
+      }
+    };
   }
 </script>
 
-<svelte:window on:keydown={onKey} />
-
-<!-- The portal wrapper stays in place in the DOM tree for Svelte reactivity,
-     but the action moves the actual node to <body> -->
 {#if show}
-  <div use:portal bind:this={portalNode}>
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-    <div
-      class="backdrop"
-      on:click={onBackdrop}
-      role="dialog"
-      aria-modal="true"
-      transition:fade={{ duration: 180 }}
-    >
-      <div class="box" class:wide transition:fly={{ y: 28, duration: 260, opacity: 0 }}>
-        <slot />
-      </div>
+  <dialog use:open class:wide aria-label={label} on:cancel|preventDefault={() => dispatch('close')}>
+    <div class="box">
+      <slot />
     </div>
-  </div>
+  </dialog>
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: grid;
-    place-items: center;
-    padding: 1rem;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    overflow-y: auto;
-  }
-
-  .box {
-    width: 100%;
-    max-width: 420px;
-    /* Let the box be vertically centered but also scrollable if content is tall */
+  :global(body:has(dialog[open])) { overflow: hidden; }
+  dialog {
+    width: min(420px, 100% - 24px);
+    max-height: calc(100dvh - 32px);
     margin: auto;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-base);
-    border-radius: var(--radius-xl);
-    padding: 2rem;
+    border: 0;
+    border-radius: 24px;
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+    overscroll-behavior: contain;
+  }
+  dialog.wide { width: min(680px, 100% - 24px); }
+  dialog::backdrop { background: rgb(10 12 9 / 65%); }
+  .box {
+    position: relative;
+    padding: clamp(18px, 5vw, 32px);
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
-    position: relative;
-    box-shadow:
-      0 32px 80px rgba(0, 0, 0, 0.6),
-      0 0 0 1px rgba(255, 255, 255, 0.05);
+    gap: 18px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
-  .box.wide {
-    max-width: 680px;
+  .box :global(.close) {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    background: var(--key);
   }
+  .box :global(h2) { padding-right: 40px; font-size: 22px; }
 </style>
