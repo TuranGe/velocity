@@ -82,3 +82,6 @@ Use HTTPS for the bot's address, since the secret travels with every request.
   general request limit is counted per function instance, so it is only a rough brake. Vercel's
   firewall can add a stricter one.
 - Changing `JWT_SECRET` signs everybody out.
+- A version from before invite-only teams keeps their codes hidden, but can't create or open such
+  teams, and doesn't renew a code when somebody is removed. After rolling back and forward again,
+  renew the codes of teams that lost members: switch "Invite only" off and on.

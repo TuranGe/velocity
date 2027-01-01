@@ -309,8 +309,11 @@ export async function fetchTeams({ category, limit } = {}) {
 export async function fetchTeam(teamId) {
   return apiFetch(`/api/teams/${teamId}`, { token: getToken() });
 }
-export async function createTeam(name, color, category) {
-  return authedFetch('/api/teams', { method: 'POST', body: JSON.stringify({ name, color, category }) });
+export async function createTeam(name, color, category, inviteOnly = false) {
+  return authedFetch(inviteOnly ? '/api/teams/invite-only' : '/api/teams', { method: 'POST', body: JSON.stringify({ name, color, category }) });
+}
+export async function setTeamInviteOnly(teamId, invite_only) {
+  return authedFetch(`/api/teams/${teamId}`, { method: 'PATCH', body: JSON.stringify({ invite_only }) });
 }
 export async function joinTeamByCode(invite_code) {
   return authedFetch('/api/teams/join', { method: 'POST', body: JSON.stringify({ invite_code }) });

@@ -350,14 +350,19 @@
                   </div>
                 </div>
                 <div class="team-row-actions">
-                  <button
-                    class="code-chip font-mono"
-                    on:click={() => copyCode(team.invite_code)}
-                    title="Copy invite code">{team.invite_code}</button
-                  >
+                  {#if team.invite_code}
+                    <button
+                      class="code-chip font-mono"
+                      on:click={() => copyCode(team.invite_code)}
+                      title={team.invite_only ? "Copy invite code (invite only)" : "Copy invite code"}
+                      >{team.invite_only ? "🔒 " : ""}{team.invite_code}</button
+                    >
+                  {:else}
+                    <span class="locked-chip font-mono" title="Ask the team leader for the invite code">🔒 Invite only</span>
+                  {/if}
                   {#if isMember}
                     <span class="member-chip font-mono">Joined</span>
-                  {:else if user}
+                  {:else if user && !team.invite_only}
                     <button
                       class="join-chip"
                       style="border-color:{team.color};color:{team.color}"
@@ -810,6 +815,11 @@
     cursor: pointer;
     letter-spacing: 0.1em;
     transition: all var(--transition-fast);
+  }
+  .locked-chip {
+    font-size: 0.55rem;
+    color: var(--text-tertiary);
+    white-space: nowrap;
   }
   .code-chip:hover {
     border-color: var(--accent);

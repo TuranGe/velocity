@@ -11,7 +11,7 @@ A minimal, distraction-free focus timer built for developers and students. The t
 - Runs Pomodoro sessions with short and long breaks.
 - Links tasks to sessions. They complete themselves as the focus time adds up.
 - Keeps all-time stats, with weekly, monthly and all-time leaderboards.
-- Lets you create a team, or join one with an invite code.
+- Lets you create a team, or join one with an invite code. An invite-only team shows its code to the leader and moderators alone.
 - Plays lo-fi and nature sounds that adjust when a break starts.
 - Sends a notification when a session ends while the tab is in the background.
 - Shows your live Discord activity on your profile.
@@ -137,7 +137,9 @@ GET    /api/leaderboard                   Rankings (?period=week|month|alltime, 
 ```
 GET    /api/teams                         List teams (?category, limit, offset)
 GET    /api/teams/:id                     One team with its members
+PATCH  /api/teams/:id                     Switch invite_only on or off (leader)
 POST   /api/teams                         Create a team (returns invite code)
+POST   /api/teams/invite-only             Create an invite-only team
 POST   /api/teams/join                    Join a team with an invite code
 DELETE /api/teams/:id/leave               Leave a team
 POST   /api/teams/:id/transfer            Hand over leadership

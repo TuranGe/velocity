@@ -44,6 +44,15 @@ export function auth(req, res, next) {
   next();
 }
 
+/**
+ * Guests are welcome, but a token that is sent has to be valid. An expired one is
+ * answered with 401, so the app renews it instead of showing what a guest would see.
+ */
+export function guestOrAuth(req, res, next) {
+  if (!req.headers.authorization) return next();
+  auth(req, res, next);
+}
+
 export function optionalAuth(req, res, next) {
   req.user = bearerUser(req) ?? undefined;
   next();

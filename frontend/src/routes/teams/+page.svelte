@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { auth, fetchTeams, createTeam, joinTeamByCode, leaveTeam, deleteTeam, transferLeadership, kickMember, updateMemberRole } from '$lib/stores/api';
+  import { auth, fetchTeams, createTeam, joinTeamByCode, leaveTeam, deleteTeam, transferLeadership, kickMember, updateMemberRole, setTeamInviteOnly } from '$lib/stores/api';
   import { toast } from '$lib/stores/toast';
   import UserAvatar from '$lib/components/UserAvatar.svelte';
   import Modal from '$lib/components/Modal.svelte';
@@ -31,9 +31,10 @@
   let deleteConfirmTeam = null; // team for delete confirmation
 
   // Create form
-  let newName = '', newColor = '#f97316', newCategory = 'general', creating = false;
+  let newName = '', newColor = '#f97316', newCategory = 'general', newInviteOnly = false, creating = false;
   // Join form
   let joinCode = '', joining = false;
+  let savingInviteOnly = false;
   // Transfer form
   let transferTo = '';
 
@@ -50,7 +51,8 @@
     try {
       const data = await fetchTeams();
       teams = data.teams;
-    } catch(e) { toast.error("Failed to load teams"); }
+      return true;
+    } catch(e) { toast.error("Failed to load teams"); return false; }
     finally { loading = false; }
   }
 
@@ -59,15 +61,35 @@
     return team.members?.find(m => m.id === user.id)?.role || null;
   }
   function isMember(team) { return !!myRole(team); }
+  function canManage(team) { return ['leader', 'moderator'].includes(myRole(team)); }
+
+  // Shows the open Manage window the latest data, or closes it if it's no longer ours.
+  function refreshManage() {
+    const current = showManage && teams.find(t => t.id === showManage.id);
+    showManage = current && canManage(current) ? current : null;
+  }
+
+  // After a change to the members. It may have replaced the code of an invite-only team,
+  // so the old one goes first, and stays gone if the new data can't be loaded.
+  async function reloadAfterMemberChange(team) {
+    teams = teams.map(t => t.id === team.id && t.invite_only ? { ...t, invite_code: undefined } : t);
+    refreshManage();
+    if (await loadTeams()) refreshManage();
+    else showManage = null;
+  }
 
   async function handleCreate() {
     if (!newName.trim()) return;
     creating = true;
     try {
-      const data = await createTeam(newName.trim(), newColor, newCategory);
-      toast.success(`Team "${data.team.name}" created! Invite code: ${data.invite_code}`);
-      navigator.clipboard.writeText(data.invite_code).catch(()=>{});
-      showCreate = false; newName = ''; newColor = '#f97316'; newCategory = 'general';
+      const data = await createTeam(newName.trim(), newColor, newCategory, newInviteOnly);
+      if (data.team.invite_only) {
+        toast.success(`Team "${data.team.name}" created! You'll find the invite code under Manage.`);
+      } else {
+        toast.success(`Team "${data.team.name}" created! Invite code: ${data.invite_code}`);
+        navigator.clipboard.writeText(data.invite_code).catch(()=>{});
+      }
+      showCreate = false; newName = ''; newColor = '#f97316'; newCategory = 'general'; newInviteOnly = false;
       await loadTeams();
     } catch(e) { toast.error(e.message, undefined, e.code); }
     finally { creating = false; }
@@ -135,8 +157,7 @@
     try {
       await kickMember(team.id, member.id);
       toast.success(`${member.username} removed from team`);
-      showManage = { ...showManage, members: showManage.members.filter(m => m.id !== member.id) };
-      await loadTeams();
+      await reloadAfterMemberChange(team);
     } catch(e) { toast.error(e.message, undefined, e.code); }
   }
 
@@ -144,9 +165,25 @@
     try {
       await updateMemberRole(team.id, member.id, role);
       toast.success(`${member.username} is now ${role}`);
-      await loadTeams();
-      showManage = teams.find(t => t.id === team.id);
+      await reloadAfterMemberChange(team);
     } catch(e) { toast.error(e.message, undefined, e.code); }
+  }
+
+  async function handleInviteOnly(team, event) {
+    const box = event.currentTarget;
+    savingInviteOnly = true;
+    try {
+      const { team: saved } = await setTeamInviteOnly(team.id, box.checked);
+      // Shown right away, so that it is correct even if the reload below fails.
+      teams = teams.map(({ invite_code, ...t }) => t.id === saved.id ? { ...t, ...saved } : { ...t, invite_code });
+      toast.success(box.checked
+        ? 'Invite only is on. The old invite code no longer works.'
+        : 'The team is open. Everyone can see the invite code.');
+    } catch(e) { toast.error(e.message, undefined, e.code); }
+    await loadTeams();
+    refreshManage();
+    if (showManage) box.checked = showManage.invite_only; // also undoes a change that failed
+    savingInviteOnly = false;
   }
 
   async function handleTransfer(team) {
@@ -155,7 +192,7 @@
       await transferLeadership(team.id, transferTo);
       toast.success('Leadership transferred!');
       showTransfer = false; transferTo = '';
-      await loadTeams();
+      await reloadAfterMemberChange(team);
     } catch(e) { toast.error(e.message, undefined, e.code); }
   }
 
@@ -258,9 +295,14 @@
           <!-- Actions -->
           <div class="tc-actions">
             <div class="tc-code-section">
-              <button class="btn-sm btn-copy" on:click={() => copyCode(team.invite_code)} title="Copy invite code">
-                🔗 {team.invite_code}
-              </button>
+              {#if team.invite_code}
+                <button class="btn-sm btn-copy" on:click={() => copyCode(team.invite_code)}
+                  title={team.invite_only ? 'Copy invite code (invite only)' : 'Copy invite code'}>
+                  {team.invite_only ? '🔒' : '🔗'} {team.invite_code}
+                </button>
+              {:else}
+                <span class="tc-locked font-mono" title="Ask the team leader for the invite code">🔒 Invite only</span>
+              {/if}
             </div>
             <div class="tc-button-section">
               {#if isMember(team)}
@@ -268,7 +310,7 @@
                   <button class="btn-sm" on:click={() => { showManage = team; showTransfer = false; }}>Manage</button>
                 {/if}
                 <button class="btn-sm btn-danger" on:click={() => handleLeave(team)}>Leave</button>
-              {:else if user}
+              {:else if user && !team.invite_only}
                 <button class="btn-sm btn-primary" on:click={() => { joinCode = team.invite_code; handleJoin(); }}>Join</button>
               {/if}
             </div>
@@ -289,7 +331,7 @@
 
   <div class="field-group">
     <!-- svelte-ignore a11y-label-has-associated-control -->
-    <label class="field-label font-mono">TEAMS</label>
+    <label class="field-label font-mono">Category</label>
     <div class="cat-grid">
       {#each CATEGORIES.filter(c=>c.id!=='all') as cat}
         <button class="cat-option" class:selected={newCategory === cat.id} on:click={() => newCategory = cat.id}>
@@ -308,6 +350,14 @@
       {/each}
     </div>
   </div>
+
+  <label class="setting-row">
+    <span class="setting-text">
+      <span class="setting-name">🔒 Invite only</span>
+      <span class="setting-hint">People need the code to join. Only you and your moderators can see it.</span>
+    </span>
+    <input type="checkbox" role="switch" class="switch" bind:checked={newInviteOnly} />
+  </label>
 
   <div class="preview-bar" style="background:{newColor}20; border-color:{newColor}">
     <span class="preview-dot" style="background:{newColor}"></span>
@@ -396,10 +446,31 @@
 
       <div class="manage-info">
         <span class="font-mono" style="font-size:0.65rem;color:var(--text-tertiary)">Invite Code</span>
-        <button class="invite-code-btn font-mono" on:click={() => copyCode(showManage.invite_code)}>
-          {showManage.invite_code} 📋
-        </button>
+        {#if showManage.invite_code}
+          <button class="invite-code-btn font-mono" on:click={() => copyCode(showManage.invite_code)}>
+            {showManage.invite_code} 📋
+          </button>
+        {:else}
+          <span class="setting-hint">Reload the page to see it</span>
+        {/if}
       </div>
+
+      {#if myRole(showManage) === 'leader'}
+        <label class="setting-row">
+          <span class="setting-text">
+            <span class="setting-name">🔒 Invite only</span>
+            <span class="setting-hint">
+              {showManage.invite_only
+                ? 'People need the code to join. Only you and your moderators can see it.'
+                : 'Everyone can see the code and join. Turning this on replaces the code.'}
+            </span>
+          </span>
+          <input type="checkbox" role="switch" class="switch" checked={showManage.invite_only}
+            disabled={savingInviteOnly} on:change={e => handleInviteOnly(showManage, e)} />
+        </label>
+      {:else if showManage.invite_only}
+        <p class="setting-hint">🔒 Invite only: only the leader and moderators can see this code.</p>
+      {/if}
 
       {#if myRole(showManage) === 'leader'}
         <div class="danger-zone">
@@ -486,7 +557,7 @@
   .tc-actions { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; }
   .tc-code-section { flex: 1; min-width: 0; }
   .tc-button-section { display: flex; gap: 0.5rem; }
-  .tc-code-display { font-size: 0.55rem; color: var(--text-tertiary); word-break: break-all; }
+  .tc-locked { font-size: 0.55rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); white-space: nowrap; }
   .btn-sm { font-family: var(--font-mono); font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.3rem 0.65rem; border-radius: var(--radius-sm); border: 1px solid var(--border-base); color: var(--text-secondary); background: transparent; transition: all var(--transition-fast); white-space: nowrap; }
   .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
   .btn-sm.btn-primary { border-color: var(--tc); color: var(--tc); }
@@ -548,6 +619,17 @@
 
   .manage-info { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.75rem; background: var(--bg-elevated); border-radius: var(--radius-sm); }
   .invite-code-btn { font-size: 0.8rem; letter-spacing: 0.15em; color: var(--accent); background: none; border: none; cursor: pointer; }
+  .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.75rem; background: var(--bg-elevated); border-radius: var(--radius-sm); cursor: pointer; }
+  .setting-text { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+  .setting-name { font-size: 0.78rem; font-weight: 600; color: var(--text-primary); }
+  .setting-hint { font-size: 0.68rem; line-height: 1.45; color: var(--text-tertiary); }
+  .switch { appearance: none; flex-shrink: 0; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 99px; background: var(--border-base); cursor: pointer; transition: background var(--transition-fast); }
+  .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: white; transition: transform var(--transition-fast); }
+  .switch:checked { background: var(--accent); }
+  .switch:checked::after { transform: translateX(16px); }
+  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .switch:disabled { opacity: 0.5; cursor: wait; }
+
   .danger-zone { display: flex; gap: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle); }
   .danger-zone > * { flex: 1; }
   .btn-danger-full { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; padding: 0.5rem; background: transparent; border: 1px solid #ef4444; color: #ef4444; border-radius: var(--radius-md); transition: all var(--transition-fast); cursor: pointer; }
