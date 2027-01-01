@@ -1,7 +1,11 @@
 import { writable, get } from 'svelte/store';
 import { browser } from '$app/environment';
+import { setCachedProfilePhoto } from '$lib/utils/profilePhotoCache';
 
-export const API_URL = 'http://localhost:3717';
+// Changes whenever somebody else may be looking at the page: after signing in or out,
+// here or in another tab. The layout rebuilds the page then, so that nothing of the
+// previous account stays on screen or in a half-filled form.
+export const pageOwner = writable(0);
 
 // ─── Auth store ──────────────────────────────────────────────
 function createAuthStore() {
@@ -11,6 +15,45 @@ function createAuthStore() {
     user: storedUser ? JSON.parse(storedUser) : null,
     token: storedToken || null,
   });
+
+  let renewing = null;
+  // Goes up with every sign-in and sign-out. An answer that belongs to an earlier
+  // session is dropped, so it can't bring that session back or act for someone else.
+  let session = 0;
+
+  const readUser = () => { try { return JSON.parse(localStorage.getItem('velocity-user')); } catch { return null; } };
+  // All tabs share localStorage. This is false once another tab signed out or switched accounts.
+  const ownsStorage = () => readUser()?.id === get({ subscribe }).user?.id;
+
+  function changeSession() {
+    session++;
+    renewing = null;
+    setCachedProfilePhoto(''); // it belongs to the previous account
+  }
+
+  /** Takes over what another tab stored. */
+  function adopt() {
+    const switched = !ownsStorage();
+    if (switched) { session++; renewing = null; }
+    const user = readUser();
+    const token = localStorage.getItem('velocity-token');
+    set(user && token ? { user, token } : { user: null, token: null });
+    if (switched) pageOwner.update(n => n + 1);
+  }
+  if (browser) window.addEventListener('storage', (e) => {
+    if (e.key === null || e.key === 'velocity-user' || e.key === 'velocity-token') {
+      const before = session;
+      adopt();
+      if (session !== before) userStats.refresh();
+    }
+  });
+
+  function begin(data) {
+    changeSession();
+    persist(data.user, data.token, data.refreshToken);
+    set({ user: data.user, token: data.token });
+    userStats.refresh();
+  }
 
   function persist(user, token, refreshToken) {
     if (!browser) return;
@@ -24,78 +67,96 @@ function createAuthStore() {
 
   return {
     subscribe,
+    session: () => session,
     async register(username, email, password) {
       const data = await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, email, password }) });
-      persist(data.user, data.token, data.refreshToken);
-      set({ user: data.user, token: data.token });
-      userStats.refresh();
+      begin(data);
+      pageOwner.update(n => n + 1);
       return data.user;
     },
     async login(email, password) {
       const data = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-      persist(data.user, data.token, data.refreshToken);
-      set({ user: data.user, token: data.token });
-      userStats.refresh();
+      begin(data);
+      pageOwner.update(n => n + 1);
       return data.user;
     },
-    async oauth(provider, provider_id, email, username, profile_image) {
-      const data = await apiFetch('/api/auth/oauth', { method: 'POST', body: JSON.stringify({ provider, provider_id, email, username, profile_image }) });
-      persist(data.user, data.token, data.refreshToken);
-      set({ user: data.user, token: data.token });
-      userStats.refresh();
-      return data.user;
+    // Leaves for Discord. `link` connects it to the signed-in account.
+    async startDiscord({ link = false } = {}) {
+      const token = get({ subscribe }).token;
+      const data = await apiFetch(link ? '/api/auth/discord/link/start' : '/api/auth/discord/start',
+        { method: 'POST', body: '{}', token: link ? token : undefined });
+      window.location.href = data.url;
+    },
+    // Back from Discord: the server checks the code and answers with a session.
+    async completeDiscord(code, state) {
+      const token = get({ subscribe }).token;
+      const started = session;
+      const data = await apiFetch('/api/auth/discord/complete', { method: 'POST', body: JSON.stringify({ code, state }), token });
+      if (session !== started || !ownsStorage())
+        throw new Error('You signed in or out in another tab meanwhile, please start again');
+      begin(data); // the page moves on by itself, so it isn't rebuilt here
+      return data;
     },
     async updateProfile(updates) {
       const token = get({ subscribe }).token;
+      const started = session;
       const data = await apiFetch('/api/auth/me', { method: 'PATCH', body: JSON.stringify(updates), token });
+      if (session !== started || !ownsStorage()) return data.user;
       persist(data.user, data.token, undefined); // don't touch refreshToken
-      set({ user: data.user, token: data.token });
-      return data.user;
-    },
-    async linkProvider(provider, provider_id, discord_id) {
-      const token = get({ subscribe }).token;
-      const data = await apiFetch('/api/auth/link', { method: 'POST', body: JSON.stringify({ provider, provider_id, discord_id }), token });
-      persist(data.user, data.token, undefined);
       set({ user: data.user, token: data.token });
       return data.user;
     },
     async refresh() {
       const token = get({ subscribe }).token;
       if (!token) return;
+      const started = session;
       try {
+        // An expired token is renewed inside apiFetch, and a rejected one logs out there.
         const data = await apiFetch('/api/auth/me', { token });
-        if (!data.user) { this.logout(); return; }
-        persist(data.user, token, undefined);
-        update(s => ({ ...s, user: data.user }));
+        if (session !== started || !ownsStorage()) return;
+        update(s => {
+          persist(data.user, s.token, undefined);
+          return { ...s, user: data.user };
+        });
       } catch {
-        // Access token expired — try refresh token before logging out
-        const storedRefresh = browser ? localStorage.getItem('velocity-refresh-token') : null;
-        if (storedRefresh) {
-          try {
-            const refreshData = await apiFetch('/api/auth/refresh', {
-              method: 'POST',
-              body: JSON.stringify({ refreshToken: storedRefresh }),
-            });
-            persist(null, refreshData.token, refreshData.refreshToken);
-            update(s => ({ ...s, token: refreshData.token }));
-            // Now fetch user data with the new token
-            const userData = await apiFetch('/api/auth/me', { token: refreshData.token });
-            if (userData.user) {
-              persist(userData.user, refreshData.token, undefined);
-              update(s => ({ ...s, user: userData.user }));
-            }
-            return;
-          } catch {
-            // Refresh token also expired or invalid
-          }
-        }
-        this.logout();
+        // Offline or a server problem — keep the session and try again next time.
       }
     },
+    // Trades the refresh token for a new access token. Returns null if the session is
+    // over or has changed. Requests that fail together share one attempt.
+    renew() {
+      const started = session;
+      const attempt = renewing ??= (async () => {
+        const refreshToken = browser && ownsStorage() ? localStorage.getItem('velocity-refresh-token') : null;
+        if (!refreshToken) return null;
+        const res = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (res.status === 401) return null;
+        if (!res.ok) throw new Error(`API error ${res.status}`);
+        const data = await res.json();
+        if (session !== started || !ownsStorage() || data.user.id !== get({ subscribe }).user?.id) return null;
+        persist(data.user, data.token, data.refreshToken);
+        set({ user: data.user, token: data.token });
+        return data.token;
+      })().finally(() => { if (renewing === attempt) renewing = null; });
+      return attempt;
+    },
+    // The server no longer accepts this session. If the browser has already moved on to
+    // another one, that one stays.
+    expire(started) {
+      if (session !== started) return;
+      if (ownsStorage()) this.logout();
+      else adopt();
+    },
     logout() {
+      changeSession();
       persist(null, null, null);
       set({ user: null, token: null });
       userStats.reset();
+      pageOwner.update(n => n + 1);
     },
   };
 }
@@ -106,18 +167,24 @@ export const currentUser = { subscribe: (fn) => auth.subscribe(s => fn(s.user)) 
 
 // ─── API fetch helper ─────────────────────────────────────────
 export async function apiFetch(path, opts = {}) {
-  const { token, signal, ...fetchOpts } = opts;
+  const { token, signal, renewed = false, ...fetchOpts } = opts;
+  const session = auth.session();
   const headers = { 'Content-Type': 'application/json', ...(fetchOpts.headers || {}) };
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  const res = await fetch(`${API_URL}${path}`, { ...fetchOpts, headers, signal });
+  const res = await fetch(path, { ...fetchOpts, headers, signal });
 
   let data = null;
   try { data = await res.json(); } catch { /* empty or non-JSON body */ }
 
   if (!res.ok) {
-    // Stale/invalid token (e.g. leftover localStorage from a deleted account) —
-    // clear local auth state so the UI stops thinking we're logged in.
-    if (res.status === 401 && token) auth.logout();
+    if (res.status === 401 && token && session === auth.session()) {
+      // The access token may just have expired — renew it once and repeat the request.
+      const newToken = renewed ? null : await auth.renew();
+      if (newToken) return apiFetch(path, { ...opts, token: newToken, renewed: true });
+      // Stale/invalid token (e.g. leftover localStorage from a deleted account) —
+      // clear local auth state so the UI stops thinking we're logged in.
+      auth.expire(session);
+    }
     const error = new Error(data?.error || `API error ${res.status}`);
     error.code = data?.code || `ERR_${res.status}`;
     throw error;
@@ -226,13 +293,18 @@ export async function deleteRemoteTask(id) {
 }
 
 // ─── Teams ───────────────────────────────────────────────────
+const TEAMS_PER_PAGE = 100;
+
+/** The biggest teams up to `limit`, or all of them, page by page. */
 export async function fetchTeams({ category, limit } = {}) {
-  let url = '/api/teams';
-  const p = new URLSearchParams();
-  if (category) p.set('category', category);
-  if (limit) p.set('limit', limit);
-  if ([...p].length) url += '?' + p.toString();
-  return apiFetch(url, { token: getToken() });
+  const teams = new Map(); // a team can move between pages while they load
+  for (let offset = 0; ; offset += TEAMS_PER_PAGE) {
+    const p = new URLSearchParams({ limit: limit ?? TEAMS_PER_PAGE, offset });
+    if (category) p.set('category', category);
+    const page = (await apiFetch(`/api/teams?${p}`, { token: getToken() })).teams;
+    for (const team of page) teams.set(team.id, team);
+    if (limit || page.length < TEAMS_PER_PAGE) return { teams: [...teams.values()] };
+  }
 }
 export async function fetchTeam(teamId) {
   return apiFetch(`/api/teams/${teamId}`, { token: getToken() });
@@ -259,5 +331,5 @@ export async function kickMember(teamId, userId) {
   return authedFetch(`/api/teams/${teamId}/members/${userId}`, { method: 'DELETE' });
 }
 export async function fetchTeamTasks(teamId) {
-  return authedFetch(`/api/teams/${teamId}/tasks`);
+  return authedFetch(`/api/tasks/team/${teamId}`);
 }

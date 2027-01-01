@@ -21,17 +21,24 @@
 import 'dotenv/config';
 import { Client, GatewayIntentBits, ActivityType } from 'discord.js';
 import express from 'express';
-import cors from 'cors';
+import { createHash, timingSafeEqual } from 'crypto';
 
 // ── Config ────────────────────────────────────────────────────
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
 const PORT = parseInt(process.env.BOT_API_PORT || '4001');
-const API_SECRET = process.env.BOT_API_SECRET || 'velocity-bot-secret';
+const API_SECRET = process.env.BOT_API_SECRET || '';
 const GUILD_ID = process.env.GUILD_ID;
 
 if (!BOT_TOKEN) {
   console.error('❌  DISCORD_BOT_TOKEN environment variable is missing!');
   console.error('    Create a discord-bot/.env file and add your bot token.');
+  process.exit(1);
+}
+
+// These values are public in the repository, so they protect nothing.
+if (!API_SECRET || API_SECRET === 'velocity-bot-secret' || API_SECRET.endsWith('_GOES_HERE')) {
+  console.error('❌  BOT_API_SECRET is missing or still has its public example value!');
+  console.error('    Put the same private random value in discord-bot/.env and backend/.env.');
   process.exit(1);
 }
 
@@ -141,13 +148,13 @@ client.login(BOT_TOKEN).catch(err => {
 
 // ── REST API ──────────────────────────────────────────────────
 const app = express();
-app.use(cors());
 app.use(express.json());
 
 // Simple API key middleware
 function requireSecret(req, res, next) {
-  const key = req.headers['x-bot-secret'] || req.query.secret;
-  if (key !== API_SECRET) return res.status(401).json({ error: 'Unauthorized' });
+  // Header only: a secret in the address would end up in logs.
+  const hash = (value) => createHash('sha256').update(String(value ?? '')).digest();
+  if (!timingSafeEqual(hash(req.headers['x-bot-secret']), hash(API_SECRET))) return res.status(401).json({ error: 'Unauthorized' });
   next();
 }
 
@@ -192,6 +199,5 @@ app.get('/health', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`🌐  Bot API dinleniyor: http://localhost:${PORT}`);
-  console.log(`🔑  API Secret: ${API_SECRET.slice(0, 4)}${'*'.repeat(Math.max(0, API_SECRET.length - 4))}`);
+  console.log(`🌐  Bot API listening: http://localhost:${PORT}`);
 });

@@ -63,13 +63,15 @@ function createTasksStore() {
     setFromRemote(remoteTasks) {
       update(local => {
         const selectedIds = new Set(local.filter(t => t.selected).map(t => t.id));
+        // Progress is tracked on this device, so a sync must not reset it.
+        const localSpent = new Map(local.map(t => [t.id, t.spentMinutes]));
         const merged = remoteTasks.map(t => {
           const dur = t.durationMinutes ?? t.pomodoros;
           return {
             ...t,
             selected: selectedIds.has(t.id),
             durationMinutes: isFinite(dur) && dur > 0 ? dur : 25,
-            spentMinutes: isFinite(t.spentMinutes) ? t.spentMinutes : 0,
+            spentMinutes: t.spentMinutes ?? localSpent.get(t.id) ?? 0,
           };
         });
         persist(merged);

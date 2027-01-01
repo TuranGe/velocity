@@ -105,7 +105,7 @@
     <div
       class="recap-card"
       bind:this={cardEl}
-      style="width: CARD_Wpx; height: CARD_Hpx; transform: scale({scale});"
+      style="width: {CARD_W}px; height: {CARD_H}px; transform: scale({scale});"
     >
       <!-- Header -->
       <div class="rc-header">

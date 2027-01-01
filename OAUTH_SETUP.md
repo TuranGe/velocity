@@ -1,88 +1,40 @@
-# Velocity - OAuth Setup Guide
+# Discord sign-in
 
-This guide explains how to set up Google and Discord authentication for Velocity.
+Optional. Without it, people sign in with email and password, and the Discord button says that it isn't set up.
 
-## Prerequisites
+## 1. Create the application
 
-- Google Cloud Console account
-- Discord Developer Portal account
-- Backend server running at `http://localhost:3717` (or your configured URL)
-- Frontend running at `http://localhost:5173` (or your configured URL)
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**.
+2. Under **OAuth2**, copy the **Client ID** and the **Client Secret**.
+3. Under **Redirects**, add the addresses you use:
+   - `http://localhost:5173/auth/discord` for development
+   - `https://<your domain>/auth/discord` for production
 
+## 2. Configure the backend
 
-## Discord OAuth Setup
+Locally in `backend/.env`, online in the Vercel project settings:
 
-### 1. Create Discord OAuth Application
-
-1. Go to [Discord Developer Portal](https://discord.com/developers/applications)
-2. Click "New Application"
-3. Go to "OAuth2" → "General"
-4. Copy your **Client ID**
-5. Go to "OAuth2" → "General" and reveal your **Client Secret**
-6. Add redirect URL under "Redirects":
-   - `http://localhost:5173/auth/discord` (for development)
-   - Your production URL
-
-### 2. Configure Backend & Frontend
-
-Add to your backend `.env`:
 ```
-DISCORD_CLIENT_ID=your_client_id_here
-DISCORD_CLIENT_SECRET=your_client_secret_here
-DISCORD_REDIRECT=http://localhost:5173/auth/discord
+DISCORD_CLIENT_ID=your_client_id
+DISCORD_CLIENT_SECRET=your_client_secret
 ```
 
-Add to your frontend `.env.local`:
-```
-VITE_DISCORD_CLIENT_ID=your_client_id_here
-VITE_DISCORD_REDIRECT=http://localhost:5173/auth/discord
-```
+The redirect defaults to `/auth/discord` on your own domain. Set `DISCORD_REDIRECT` only if it has to differ. The frontend needs no settings, and the secret never reaches the browser.
 
-### 3. Verify Discord Bot Permissions
+## How it works
 
-1. Go to "OAuth2" → "URL Generator"
-2. Select scopes: `identify`, `email`
-3. Copy the generated URL for manual testing if needed
+1. The backend creates a random, one-time `state`, and ties it to the browser with a cookie that scripts can't read.
+2. Discord sends the person back to `/auth/discord` with a code.
+3. The backend checks the `state`, trades the code for the profile at Discord, and only then starts a session.
 
-## Testing
+An account with the same email is never taken over. Its owner signs in with the password first and then connects Discord from the profile page.
 
-1. Start your backend: `cd backend && npm run dev`
-2. Start your frontend: `cd frontend && npm run dev`
-3. Go to `http://localhost:5173`
-4. Click "Sign In" in the navbar
-5. Click "Google" or "Discord" buttons
-6. Follow the OAuth flow
+## Problems
 
-## Troubleshooting
-
-### "OAuth requires server configuration"
-- Make sure all environment variables are set in `.env`
-- Restart your backend server after adding environment variables
-- Check that the API endpoints match your URLs
-
-### "Redirect URI mismatch"
-- Verify the redirect URI matches exactly in both:
-  - Your OAuth provider settings (Google/Discord)
-  - Your environment variables
-  - Your frontend code
-
-### "No authorization code received"
-- Check browser console for errors
-- Verify redirect URIs are configured in OAuth provider settings
-- Make sure cookies are enabled in your browser
-
-## Security Notes
-
-- **Never** commit `.env` files to git
-- Use `.env.example` as a template for contributors
-- Keep `DISCORD_CLIENT_SECRET` and `GOOGLE_CLIENT_SECRET` secret
-- In production, use HTTPS for all OAuth redirects
-- Validate and sanitize all user data from OAuth providers
-
-## Production Deployment
-
-1. Update all redirect URIs to use HTTPS
-2. Set environment variables on your production server
-3. Use a secrets management system for sensitive data
-4. Test the entire OAuth flow before deploying
-5. Monitor for authentication failures in logs
+| Message | Reason |
+|---|---|
+| Discord sign-in is not set up on this server | `DISCORD_CLIENT_ID` or `DISCORD_CLIENT_SECRET` is missing. Restart the backend after adding them. |
+| Invalid OAuth2 redirect_uri (on Discord's page) | The redirect in the portal differs from the one in use, even by a slash or `http`/`https`. |
+| This sign-in link has expired | More than 10 minutes passed, the page was reloaded, or the flow began on another address. Start again. |
+| Discord could not confirm this sign-in | The client secret is wrong, or Discord was not reachable. |
+| This email already has an account | Sign in with the password, then connect Discord from the profile. |

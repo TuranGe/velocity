@@ -1,14 +1,16 @@
 <script>
   import { onMount } from 'svelte';
-  import { fly, fade } from 'svelte/transition';
+  import { goto } from '$app/navigation';
+  import { fly } from 'svelte/transition';
   import Modal from '$lib/components/Modal.svelte';
   import ShareCard from '$lib/components/ShareCard.svelte';
-  import { auth, fetchMySessions, fetchTeams, API_URL } from '$lib/stores/api';
+  import { auth, fetchMySessions, fetchTeams } from '$lib/stores/api';
   import { tasks } from '$lib/stores/tasks';
   import { toast } from '$lib/stores/toast';
   import { weeklyGoal } from '$lib/stores/weeklyGoal';
   import { getCachedProfilePhoto, setCachedProfilePhoto } from '$lib/utils/profilePhotoCache';
   import { computeWeeklyStats, formatFocusTime } from '$lib/utils/weeklyStats';
+  import { resizePhoto } from '$lib/utils/resizePhoto';
 
   let user = $auth.user;
   let editing = false;
@@ -28,9 +30,6 @@
   let discordLoading = false;
   let linkingDiscord = false;
 
-  const DISCORD_CLIENT_ID = import.meta.env.VITE_DISCORD_CLIENT_ID || '';
-  const DISCORD_REDIRECT = import.meta.env.VITE_DISCORD_REDIRECT || (typeof window !== 'undefined' ? window.location.origin + '/auth/discord' : '');
-
   $: user = $auth.user;
   $: if (user && !editing && !saving) {
     bio = user.bio || '';
@@ -42,7 +41,7 @@
   }
 
   onMount(async () => {
-    if (!user) { window.location.href = '/'; return; }
+    if (!user) { goto('/'); return; } // not a full reload, a running timer goes on
     try {
       const [sessionsRes, teamsRes] = await Promise.all([fetchMySessions(), fetchTeams()]);
       remoteStats = sessionsRes.stats;
@@ -64,7 +63,7 @@
     try {
       let found = false;
       try {
-        const res = await fetch(`${API_URL}/api/discord/presence/${discordId}`);
+        const res = await fetch(`/api/discord/presence/${discordId}`);
         if (res.ok) {
           const data = await res.json();
           if (data.presence) { discordActivity = data.presence; found = true; }
@@ -81,13 +80,10 @@
     finally { discordLoading = false; }
   }
 
-  function linkDiscord() {
-    if (!DISCORD_CLIENT_ID) { toast.error("Discord OAuth is not configured"); return; }
+  async function linkDiscord() {
     linkingDiscord = true;
-    const redirectUri = encodeURIComponent(DISCORD_REDIRECT);
-    const clientId = encodeURIComponent(DISCORD_CLIENT_ID);
-    const scope = encodeURIComponent('identify email');
-    window.location.href = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=link`;
+    try { await auth.startDiscord({ link: true }); }
+    catch (e) { toast.error(e.message); linkingDiscord = false; }
   }
 
   function openAvatarModal() { editing = true; showAvatarModal = true; }
@@ -98,17 +94,13 @@
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { toast.error("Photo too large (max 5MB)"); return; }
     if (!file.type.startsWith('image/')) { toast.error("Please select a valid image file"); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      profileImageUrl = typeof reader.result === 'string' ? reader.result : '';
-      // Cache immediately — independent of whether the backend save
-      // below succeeds, so ShareCard can always find this photo.
-      setCachedProfilePhoto(profileImageUrl);
-      showAvatarModal = false;
-    };
-    reader.readAsDataURL(file);
+    try { profileImageUrl = await resizePhoto(file); }
+    catch { toast.error("This image could not be read"); return; }
+    // Cache immediately — independent of whether the backend save
+    // below succeeds, so ShareCard can always find this photo.
+    setCachedProfilePhoto(profileImageUrl);
+    showAvatarModal = false;
   }
 
   async function saveProfile() {

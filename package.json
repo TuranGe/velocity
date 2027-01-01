@@ -1,14 +1,27 @@
 {
   "name": "velocity",
   "version": "1.0.0",
-  "description": "Velocity Timer — monorepo (backend + frontend + discord-bot)",
+  "description": "Velocity Timer — monorepo (backend + frontend, plus a standalone discord-bot)",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
-    "dev": "concurrently --names \"API,APP,BOT\" --prefix-colors \"yellow,cyan,magenta\" \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\" \"npm run dev --prefix discord-bot\"",
-    "start": "concurrently --names \"API,APP,BOT\" --prefix-colors \"yellow,cyan,magenta\" \"npm run start --prefix backend\" \"npm run preview --prefix frontend\" \"npm run start --prefix discord-bot\"",
-    "install:all": "npm install && npm install --prefix backend && npm install --prefix frontend && npm install --prefix discord-bot",
-    "build": "npm run build --prefix frontend"
+    "dev": "concurrently --names \"API,APP\" --prefix-colors \"yellow,cyan\" \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:bot": "npm run dev --prefix discord-bot",
+    "start": "concurrently --names \"API,APP\" --prefix-colors \"yellow,cyan\" \"npm run start -w backend\" \"npm run preview -w frontend\"",
+    "install:all": "npm install && npm install --prefix discord-bot",
+    "build": "npm run build -w frontend",
+    "build:vercel": "node backend/scripts/predeploy.js && npm run build",
+    "test": "npm test -w backend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "db:import": "npm run db:import -w backend"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

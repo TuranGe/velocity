@@ -11,9 +11,6 @@
 
   const dispatch = createEventDispatcher();
 
-  const DISCORD_CLIENT_ID = import.meta.env.VITE_DISCORD_CLIENT_ID || '';
-  const DISCORD_REDIRECT  = import.meta.env.VITE_DISCORD_REDIRECT  || 'http://localhost:5173/auth/discord';
-
   let authMode = initialMode;
   let email = '', password = '', username = '', confirmPassword = '';
   let authLoading = false;
@@ -45,12 +42,9 @@
     finally { authLoading = false; }
   }
 
-  function handleDiscordOAuth() {
-    if (!DISCORD_CLIENT_ID) { toast.error("Discord OAuth not configured"); return; }
-    const redirectUri  = encodeURIComponent(DISCORD_REDIRECT);
-    const clientId = encodeURIComponent(DISCORD_CLIENT_ID);
-    const scope    = encodeURIComponent('identify email');
-    window.location.href = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}`;
+  async function handleDiscordOAuth() {
+    try { await auth.startDiscord(); }
+    catch (e) { toast.error(e.message); }
   }
 </script>
 

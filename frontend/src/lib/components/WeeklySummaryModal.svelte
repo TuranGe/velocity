@@ -1,6 +1,5 @@
 <script>
   import { onMount } from 'svelte';
-  import { get } from 'svelte/store';
   import { browser } from '$app/environment';
   import Modal from './Modal.svelte';
   import RecapCard from './RecapCard.svelte';
@@ -47,7 +46,7 @@
         localStorage.setItem(seenKey, weekKey);
         return;
       }
-      stats = computeWeeklyStats(data.daily, data.tasksCompleted, data.streak, { isPastWeek: true, locale: get(lang) === 'tr' ? 'tr-TR' : 'en-US', t: get(t) });
+      stats = computeWeeklyStats(data.daily, data.tasksCompleted, data.streak, { isPastWeek: true, locale: 'en-US' });
     } catch {
       return; // No remote data — don't show a recap we can't back up
     }

@@ -1,0 +1,8 @@
+discord-bot
+docs
+backend/tests
+.env
+.env.*
+*.db
+*.db-*
+velocity.db.json

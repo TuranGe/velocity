@@ -325,7 +325,7 @@
         <span class="duration-unit">m</span>
         <button class="pomo-btn" on:click={() => newTaskMinutes = Math.min(480, newTaskMinutes + 5)}>+</button>
       </div>
-      <button bind:this={addBtnEl} class="btn-add" on:click={handleAdd} aria-label="Ekle" disabled={!$auth.user}>
+      <button bind:this={addBtnEl} class="btn-add" on:click={handleAdd} aria-label="Add task" disabled={!$auth.user}>
         Add
       </button>
     </div>
