@@ -1,5 +1,6 @@
 <script>
   import { sessionDate } from '$lib/utils/display';
+  import { isFocus } from '$lib/utils/modes';
   export let sessions;
 </script>
 
@@ -7,7 +8,7 @@
   <h2>Recent sessions</h2>
   {#each sessions.slice(0, 5) as session}
     <div>
-      <span class:rest={session.mode !== 'focus'}>{sessionDate(session.completed_at)}</span>
+      <span class:rest={!isFocus(session.mode)}>{sessionDate(session.completed_at)}</span>
       <p class="muted">{session.mode.replaceAll('-', ' ')}, <strong>{Math.round(session.duration / 60)} min</strong></p>
     </div>
   {:else}

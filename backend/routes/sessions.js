@@ -3,11 +3,11 @@ import { randomUUID } from 'crypto';
 import { query, run } from '../db.js';
 import { integer, wrap } from '../http.js';
 import { auth } from '../middleware.js';
+import { IS_FOCUS, MODES } from '../modes.js';
 
 const router = Router();
 
 const DAY = 86400;
-const VALID_MODES = ['focus', 'short-break', 'long-break', 'custom'];
 const MIN_DURATION = 10;    // seconds — ignore accidental sub-10s saves
 const MAX_DURATION = 7200;  // 2 hours — hard cap to prevent inflation
 
@@ -15,7 +15,7 @@ router.post('/', auth, wrap(async (req, res) => {
   const { mode = 'focus', duration } = req.body;
 
   // Validate mode
-  const safeMode = VALID_MODES.includes(mode) ? mode : 'focus';
+  const safeMode = MODES.includes(mode) ? mode : 'focus';
 
   // Validate duration — reject inflated/missing values outright
   const dur = typeof duration === 'number' ? duration : NaN;
@@ -39,13 +39,13 @@ router.get('/me', auth, wrap(async (req, res) => {
     query(
       `SELECT COUNT(*) as total_sessions, COALESCE(SUM(duration),0) as total_seconds,
        COUNT(CASE WHEN mode='focus' THEN 1 END) as focus_sessions
-       FROM sessions WHERE user_id=?`,
+       FROM sessions WHERE user_id=? AND ${IS_FOCUS}`,
       [req.user.id]
     ),
     // One row per active day of the past year, counted in 24-hour steps back from now.
     query(
       `SELECT CAST((? - completed_at) / ${DAY} AS INTEGER) as ago, COUNT(*) as sessions, SUM(duration) as total_seconds
-       FROM sessions WHERE user_id=? AND completed_at <= ? AND completed_at > ? GROUP BY ago`,
+       FROM sessions WHERE user_id=? AND completed_at <= ? AND completed_at > ? AND ${IS_FOCUS} GROUP BY ago`,
       [now, req.user.id, now, now - 366 * DAY]
     ),
   ]);
@@ -57,7 +57,7 @@ router.get('/me', auth, wrap(async (req, res) => {
     return { day, sessions: row?.sessions ?? 0, total_seconds: row?.total_seconds ?? 0 };
   });
 
-  // Current streak (consecutive days with ≥1 session, counting backwards from today)
+  // Current streak (consecutive days with ≥1 focus session, counting backwards from today)
   let currentStreak = 0;
   while (byAge.has(currentStreak)) currentStreak++;
 
@@ -74,7 +74,7 @@ router.get('/last-week', auth, wrap(async (req, res) => {
   const [days, [tasks]] = await Promise.all([
     query(
       `SELECT CAST((completed_at - ?) / ${DAY} AS INTEGER) as day, COUNT(*) as sessions, SUM(duration) as total_seconds
-       FROM sessions WHERE user_id=? AND completed_at >= ? AND completed_at < ? GROUP BY day`,
+       FROM sessions WHERE user_id=? AND completed_at >= ? AND completed_at < ? AND ${IS_FOCUS} GROUP BY day`,
       [weekStart, req.user.id, weekStart, weekEnd]
     ),
     query('SELECT COUNT(*) as c FROM tasks WHERE user_id=? AND done=1 AND done_at >= ? AND done_at < ?', [req.user.id, weekStart, weekEnd]),

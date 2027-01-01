@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'crypto';
 import { batch, isConstraintError, query, run } from '../db.js';
 import { HttpError, integer, oneOf, text, wrap } from '../http.js';
 import { auth, guestOrAuth, teamRole } from '../middleware.js';
+import { IS_FOCUS } from '../modes.js';
 
 const router = Router();
 
@@ -72,7 +73,7 @@ async function membersOf(teamIds, order) {
   if (!teamIds.length) return byTeam;
   const rows = await query(`
     SELECT tm.team_id, u.id, u.username, u.profile_image, tm.role,
-           (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id) as sessions
+           (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND ${IS_FOCUS}) as sessions
     FROM team_members tm JOIN users u ON u.id=tm.user_id
     WHERE tm.team_id IN (${teamIds.map(() => '?').join(',')})
     ORDER BY ${order}

@@ -6,6 +6,7 @@
   import { auth, userStats, fetchLeaderboard, fetchTeams, joinTeamByCode } from '$lib/stores/api';
   import { toast } from '$lib/stores/toast';
   import { timer } from '$lib/stores/timer';
+  import { plural } from '$lib/utils/display';
 
   let rows = [];
   let teams = [];
@@ -14,6 +15,8 @@
   let joining;
   let showShortcuts = false;
   $: user = $auth.user;
+  $: sessions = user ? $userStats.totalSessions : $timer.completedSessions;
+  $: minutes = user ? $userStats.totalMinutes : Math.floor($timer.totalFocusTime / 60);
 
   onMount(() => {
     const controller = new AbortController();
@@ -89,7 +92,7 @@
               {row.username}{row.id === user?.id ? ', you' : ''}
               <i style:width="{100 * row.sessions / Math.max(1, rows[0].sessions)}%"></i>
             </span>
-            <span>{row.sessions} {Number(row.sessions) === 1 ? 'session' : 'sessions'}, {(row.total_seconds / 3600).toFixed(1)} h</span>
+            <span>{row.sessions} {plural(row.sessions, 'session')}, {(row.total_seconds / 3600).toFixed(1)} h</span>
           </li>
         {:else}
           <li class="status">{rankStatus}</li>
@@ -106,7 +109,7 @@
           <li>
             <div>
               <h3>{team.name}</h3>
-              <span class="category">{team.category}</span>, {team.member_count} {Number(team.member_count) === 1 ? 'member' : 'members'}
+              <span class="category">{team.category}</span>, {team.member_count} {plural(team.member_count, 'member')}
             </div>
             {#if user && team.members?.some(member => member.id === user.id)}
               <span>Joined</span>
@@ -128,7 +131,7 @@
     </div>
   </section>
   <footer>
-    <span>{user ? $userStats.totalSessions : $timer.completedSessions} sessions · {user ? $userStats.totalMinutes : Math.floor($timer.totalFocusTime / 60)} minutes</span>
+    <span>{sessions} {plural(sessions, 'session')} · {minutes} {plural(minutes, 'minute')}</span>
     <button on:click={() => showShortcuts = true}>Keyboard shortcuts</button>
     <a href="https://github.com/TuranGe/velocity">GitHub</a>
   </footer>
@@ -137,7 +140,13 @@
 <ShortcutsOverlay bind:show={showShortcuts}/>
 
 <style>
-  .home { font-weight: 500; line-height: 1.5; }
+  .home {
+    display: grid;
+    grid-template: auto 1fr auto / 100%; /* on tall screens the dark band reaches the bottom */
+    min-height: calc(100dvh - 84px - var(--bottom-space));
+    font-weight: 500;
+    line-height: 1.5;
+  }
   .workspace {
     display: grid;
     align-items: center;
@@ -199,7 +208,7 @@
   footer { padding-block: 16px 24px; align-items: center; gap: 8px 24px; border-top: 1px solid var(--band-line); }
   footer span { margin-right: auto; }
   @media (max-width: 960px) {
-    .workspace { max-width: 640px; margin: auto; grid-template-columns: 100%; gap: 32px; }
+    .workspace { width: 100%; max-width: 640px; margin: auto; grid-template-columns: 100%; gap: 32px; }
   }
   @media (max-width: 768px) {
     .workspace { width: calc(100% - 32px); padding: 8px 0 36px; gap: 14px; }

@@ -1,5 +1,6 @@
 import { writable, derived } from 'svelte/store';
 import { browser } from '$app/environment';
+import { isFocus } from '$lib/utils/modes';
 
 // Default durations — mutable, user can override
 export const DURATIONS = {
@@ -54,18 +55,16 @@ function createTimerStore() {
     update(s => {
       if (s.status !== 'running') return s;
 
-      let remaining = s.remaining - n;
-      let elapsed = s.elapsed + n;
-      let totalFocusTime = s.totalFocusTime + n;
+      // A long background gap doesn't count past the session's actual duration.
+      const seconds = Math.min(n, s.remaining);
+      const remaining = s.remaining - seconds;
+      const elapsed = s.elapsed + seconds;
+      const counts = isFocus(s.mode);
+      const totalFocusTime = s.totalFocusTime + (counts ? seconds : 0);
 
       if (remaining <= 0) {
-        // Clamp elapsed/focus time so a long background gap doesn't
-        // over-count past the session's actual duration.
-        const overshoot = -remaining;
-        elapsed -= overshoot;
-        totalFocusTime -= overshoot;
         clearTick();
-        const completedSessions = s.completedSessions + 1;
+        const completedSessions = s.completedSessions + (counts ? 1 : 0);
 
         // Classic Pomodoro cycle: after every 4th completed focus
         // session, suggest a long break and reset the cycle counter.
