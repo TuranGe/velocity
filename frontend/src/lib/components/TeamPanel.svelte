@@ -51,6 +51,7 @@
       <strong>Invite code</strong>
       {#if team.invite_code && !busy}
         <CopyCode compact code={team.invite_code}/>
+        <p class="muted hint">Copies a link. Whoever opens it joins the team.</p>
       {:else}
         <p class="muted">{busy ? 'Updating…' : 'Reload the page to see it'}</p>
       {/if}
@@ -60,7 +61,7 @@
         <span>
           <strong>Invite only</strong>
           <span class="muted">{team.invite_only
-            ? 'People need the code to join. Only you and your moderators can see it.'
+            ? 'People need the link or code to join. Only you and your moderators can see it.'
             : 'Everyone can see the code and join. Turning this on replaces the code.'}</span>
         </span>
         <input type="checkbox" role="switch" class="switch" checked={team.invite_only}
@@ -129,6 +130,7 @@
   header { position: relative; padding-right: 40px; }
   header h2 { font-size: 26px; margin-bottom: 4px; }
   .close { position: absolute; right: -10px; top: -8px; }
+  .hint { margin-top: 8px; }
   p span { text-transform: capitalize; }
   ul { border-bottom: 1px solid var(--line); }
   li { display: grid; gap: 10px; padding: 10px 0 14px; min-height: 64px; border-top: 1px solid var(--line); }

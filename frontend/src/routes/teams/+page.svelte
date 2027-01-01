@@ -10,6 +10,7 @@
   import SearchField from '$lib/components/SearchField.svelte';
   import SignIn from '$lib/components/SignIn.svelte';
   import { plural } from '$lib/utils/display';
+  import { inviteCode, inviteLink } from '$lib/utils/invite';
 
   const categories = ['general', 'productivity', 'study', 'work', 'gaming', 'social'];
   const colors = { Orange: '#f4551b', Purple: '#8b5cf6', Blue: '#06b6d4', Green: '#10b981', Red: '#ef4444', Yellow: '#eab308', Pink: '#ec4899' };
@@ -79,10 +80,10 @@
     try {
       const data = await createTeam(newName.trim(), newColor, newCategory, newInviteOnly);
       if (data.team.invite_only) {
-        toast.success(`Team "${data.team.name}" created! You'll find the invite code under Manage.`);
+        toast.success(`Team "${data.team.name}" created! You'll find the invite link under Manage.`);
       } else {
-        toast.success(`Team "${data.team.name}" created! Invite code: ${data.invite_code}`);
-        navigator.clipboard?.writeText(data.invite_code).catch(()=>{});
+        const copied = await navigator.clipboard?.writeText(inviteLink(location.origin, data.invite_code)).then(() => true, () => false);
+        toast.success(`Team "${data.team.name}" created! ` + (copied ? 'Invite link copied.' : `Invite code: ${data.invite_code}`));
       }
       showCreate = false; newName = ''; newColor = colors.Orange; newCategory = 'general'; newInviteOnly = false;
       if (await loadTeams()) refreshManage();
@@ -95,10 +96,12 @@
 
   async function handleJoin() {
     if (busy || !joinCode.trim()) return;
-    formError = '';
+    const code = inviteCode(joinCode);
+    formError = code ? '' : 'This is not an invite link or code';
+    if (!code) return;
     joining = true;
     try {
-      const data = await joinTeamByCode(joinCode.trim().toUpperCase());
+      const data = await joinTeamByCode(code);
       toast.success(`Joined "${data.team.name}"!`);
       showJoin = false; joinCode = '';
       if (await loadTeams()) refreshManage();
@@ -176,8 +179,8 @@
       // Shown right away, so that it is correct even if the reload below fails.
       teams = teams.map(({ invite_code, ...t }) => t.id === saved.id ? { ...t, ...saved } : { ...t, invite_code });
       toast.success(box.checked
-        ? 'Invite only is on. The old invite code no longer works.'
-        : 'The team is open. Everyone can see the invite code.');
+        ? 'Invite only is on. The old invite link and code no longer work.'
+        : 'The team is open. Everyone can see the invite link.');
     } catch(e) { toast.error(e.message, undefined, e.code); }
     await loadTeams();
     refreshManage();
@@ -298,7 +301,7 @@
       {/each}
     </div>
     <label class="privacy">
-      <span><strong>Invite only</strong>People need the code to join. Only you and your moderators can see it.</span>
+      <span><strong>Invite only</strong>People need the link or code to join. Only you and your moderators can see it.</span>
       <input class="switch" type="checkbox" role="switch" bind:checked={newInviteOnly}/>
     </label>
     <div class="identity">
@@ -316,7 +319,7 @@
 <Modal show={showJoin} label="Join with code" on:close={() => showJoin = false}>
   <h2>Join with code</h2>
   <form class="stack" on:submit|preventDefault={handleJoin}>
-    <label>Invite code<input class="ui-field" maxlength="40" required bind:value={joinCode}/></label>
+    <label>Invite link or code<input class="ui-field" maxlength="300" autocomplete="off" required bind:value={joinCode}/></label>
     {#if formError}<p role="alert">{formError}</p>{/if}
     <div class="row">
       <button class="pill outline" type="button" on:click={() => showJoin = false}>Cancel</button>

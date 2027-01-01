@@ -1,22 +1,23 @@
 <script>
   import { toast } from '$lib/stores/toast';
+  import { inviteLink } from '$lib/utils/invite';
   export let code;
   export let compact = false;
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(code);
-      toast.success('Invite code copied!');
+      await navigator.clipboard.writeText(inviteLink(location.origin, code));
+      toast.success('Invite link copied!');
     } catch {
       toast.error('Could not copy to clipboard');
     }
   }
 </script>
 
-<button class:compact aria-label="Copy invite code {code}" on:click={copy}>
+<button class:compact aria-label="Copy invite link, code {code}" on:click={copy}>
   <span>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4"/>
+      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/>
     </svg>
   </span>
   {code}

@@ -1,6 +1,7 @@
 import { writable, get } from 'svelte/store';
 import { browser } from '$app/environment';
 import { setCachedProfilePhoto } from '$lib/utils/profilePhotoCache';
+import { inviteCode, keepInvite } from '$lib/utils/invite';
 
 // Changes whenever somebody else may be looking at the page: after signing in or out,
 // here or in another tab. The layout rebuilds the page then, so that nothing of the
@@ -85,6 +86,8 @@ function createAuthStore() {
       const token = get({ subscribe }).token;
       const data = await apiFetch(link ? '/api/auth/discord/link/start' : '/api/auth/discord/start',
         { method: 'POST', body: '{}', token: link ? token : undefined });
+      const { href } = window.location;
+      keepInvite(localStorage, link ? '' : inviteCode(href), new URL(data.url).searchParams.get('state'));
       window.location.href = data.url;
     },
     // Back from Discord: the server checks the code and answers with a session.

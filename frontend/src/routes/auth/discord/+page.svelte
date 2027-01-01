@@ -4,13 +4,16 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
-  import TeamDial from '$lib/components/TeamDial.svelte';
+  import { inviteLink, takeInvite } from '$lib/utils/invite';
+  import StatusPage from '$lib/components/StatusPage.svelte';
   let error = '';
+  let invite = '';
 
   onMount(async () => {
     try {
       const code = $page.url.searchParams.get('code');
       const state = $page.url.searchParams.get('state');
+      invite = takeInvite(localStorage, state);
 
       if (!code || !state) {
         error = "No authorization code received";
@@ -24,7 +27,7 @@
         goto('/profile');
       } else {
         toast.success(`Welcome, ${user.username}!`);
-        goto('/');
+        goto(invite ? inviteLink('', invite) : '/');
       }
     } catch (e) {
       error = e.message || "Discord authentication failed";
@@ -33,22 +36,13 @@
 </script>
 
 <svelte:head><title>Connect Discord | Velocity</title></svelte:head>
-<div class="page">
-  <section class="panel stack">
-    {#if error}
-      <h1>Discord connection failed</h1>
-      <p role="alert">{error}</p>
-      <a class="pill solid" href="/">Back to the timer</a>
+<StatusPage title={error ? 'Discord connection failed' : 'Connecting to Discord'} busy={!error}>
+  {#if error}
+    <p role="alert">{error}</p>
+    {#if invite}
+      <a class="pill solid" href={inviteLink('', invite)}>Back to the invite</a>
     {:else}
-      <div class="spinner"><TeamDial/></div>
-      <h1>Connecting to Discord</h1>
+      <a class="pill solid" href="/">Back to the timer</a>
     {/if}
-  </section>
-</div>
-
-<style>
-  .page { min-height: calc(100dvh - 90px - var(--bottom-space)); align-items: center; justify-content: center; text-align: center; }
-  section { align-items: center; max-width: 100%; }
-  .spinner { display: flex; animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-</style>
+  {/if}
+</StatusPage>
