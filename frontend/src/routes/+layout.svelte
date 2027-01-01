@@ -1,6 +1,7 @@
 <script>
   import '../app.css';
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { theme } from '$lib/stores/theme';
   import { timer } from '$lib/stores/timer';
   import Navbar from '$lib/components/Navbar.svelte';
@@ -91,7 +92,8 @@
     credited = minutes;
     if (delta > 0 && $tasks.some(task => task.selected && !task.done)) {
       tasks.addIncrementalTime(delta);
-      for (const task of $tasks) {
+      // $tasks still holds the old progress here: it follows once this subscriber has returned.
+      for (const task of get(tasks)) {
         if (!task.selected || task.done || task.spentMinutes < task.durationMinutes) continue;
         tasks.markDone(task.id);
         launchConfetti();

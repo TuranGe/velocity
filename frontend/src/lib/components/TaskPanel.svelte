@@ -47,6 +47,7 @@
   })();
 
   let managing = false;
+  let removeError = '';
   let adding = false;
   $: locked = $timer.status === 'running' || $timer.status === 'paused';
   $: selected = $tasks.filter(task => task.selected && !task.done);
@@ -70,6 +71,8 @@
     if (adding || loading || !Number.isInteger(minutes) || minutes < 1 || minutes > 480) return;
 
     adding = true;
+    newTaskText = '';
+    newTaskMinutes = 25;
     frequentTasks.record(text, minutes);
     try {
       const { task } = await createRemoteTask(text, minutes);
@@ -80,11 +83,10 @@
     } finally {
       adding = false;
     }
-    newTaskText = '';
-    newTaskMinutes = 25;
   }
 
   async function remove(id) {
+    removeError = '';
     const ids = id == null ? $tasks.map(task => task.id) : [id];
     if (id == null) tasks.clear();
     else tasks.remove(id);
@@ -92,7 +94,11 @@
     if ($auth.user) {
       for (const taskId of ids) {
         try { await deleteRemoteTask(taskId); }
-        catch { toast.error('Could not remove the task from your account'); }
+        catch {
+          const message = 'Could not remove the task from your account';
+          if (managing) removeError = message;
+          else toast.error(message);
+        }
       }
     }
   }
@@ -136,7 +142,7 @@
   {#if $tasks.length}
     <div class="summary">
       <span>{$tasks.filter(task => task.done).length} of {$tasks.length} done</span>
-      <button on:click={() => managing = true}>Edit list</button>
+      <button on:click={() => { removeError = ''; managing = true; }}>Edit list</button>
     </div>
   {/if}
   <form on:submit|preventDefault={() => add(newTaskText, newTaskMinutes)}>
@@ -178,6 +184,7 @@
       <button on:click={() => remove(task.id)}>Delete</button>
     </div>
   {/each}
+  {#if removeError}<p role="alert">{removeError}</p>{/if}
   <div class="choices">
     <button class="clear" on:click={() => remove()}>Delete all</button>
     <button class="solid" on:click={() => managing = false}>Done</button>

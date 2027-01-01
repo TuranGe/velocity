@@ -42,8 +42,9 @@
   }
 
   async function handleDiscordOAuth() {
+    authError = '';
     try { await auth.startDiscord(); }
-    catch (e) { toast.error(e.message); }
+    catch (e) { authError = e.message; }
   }
 </script>
 
