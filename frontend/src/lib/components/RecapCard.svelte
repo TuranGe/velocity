@@ -42,7 +42,8 @@
 
   function updateScale() {
     if (!wrapEl) return;
-    const available = wrapEl.clientWidth;
+    const { paddingLeft, paddingRight } = getComputedStyle(wrapEl);
+    const available = wrapEl.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
     scale = Math.min(1, available / CARD_W);
   }
 
@@ -199,6 +200,7 @@
   /* Outer box reserves the *scaled* footprint so the modal doesn't
      leave a giant empty gap below the shrunk card. */
   .recap-card-scaler {
+    flex: none;
     position: relative;
     overflow: hidden;
     border-radius: 20px;
@@ -210,6 +212,7 @@
      any screen width, instead of text overlapping when the
      container shrinks. */
   .recap-card {
+    transform-origin: 0 0;
     border-radius: 20px;
     padding: 26px 26px 22px;
     background: linear-gradient(135deg, #1a1a1a 0%, #0d0d0d 100%);

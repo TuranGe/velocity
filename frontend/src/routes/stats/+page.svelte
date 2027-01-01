@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { tasks } from '$lib/stores/tasks';
   import { auth, userStats } from '$lib/stores/api';
-  import { initGSAP, animateCounter } from '$lib/utils/gsap';
+  import { initGSAP } from '$lib/utils/gsap';
 
   let gsap, ScrollTrigger;
 
@@ -13,15 +13,6 @@
       { opacity: 0, y: 24 },
       { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }
     );
-
-    document.querySelectorAll('[data-counter]').forEach((el) => {
-      const target = parseFloat(el.getAttribute('data-counter') ?? '0');
-      const suffix = el.getAttribute('data-suffix') ?? '';
-      ScrollTrigger.create({
-        trigger: el, start: 'top 80%', once: true,
-        onEnter: () => animateCounter(el, target, 1.5, '', suffix),
-      });
-    });
 
     ScrollTrigger.batch('.stat-bar-fill', {
       onEnter: (els) => {
@@ -79,15 +70,15 @@
 
     <div class="big-stats">
       <div class="stat-card primary">
-        <div class="stat-num font-mono" data-counter={totalSessions} data-suffix="">{totalSessions}</div>
+        <div class="stat-num font-mono">{totalSessions}</div>
         <div class="stat-label">Completed Sessions</div>
       </div>
       <div class="stat-card">
-        <div class="stat-num font-mono" data-counter={totalMinutes} data-suffix="">{totalMinutes}</div>
+        <div class="stat-num font-mono">{totalMinutes}</div>
         <div class="stat-label">Minutes Focused</div>
       </div>
       <div class="stat-card">
-        <div class="stat-num font-mono" data-counter={parseFloat(totalHours)} data-suffix="">{totalHours}</div>
+        <div class="stat-num font-mono">{totalHours}</div>
         <div class="stat-label">Hours</div>
       </div>
     </div>
