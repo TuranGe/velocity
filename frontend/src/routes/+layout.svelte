@@ -86,7 +86,9 @@
 
   // The layout survives route changes, so each elapsed minute is credited once.
   let credited = 0;
+  let startedBy; // whose session is running; nobody else gets it after switching accounts
   function handleTick(state) {
+    if (!state.elapsed) startedBy = $auth.user?.id;
     const minutes = Math.floor(state.elapsed / 60);
     const delta = minutes - credited;
     credited = minutes;
@@ -105,7 +107,7 @@
     if (!state.lastCompleted) return;
     const { mode, duration } = state.lastCompleted;
     timer.clearLastCompleted();
-    if ($auth.user) {
+    if ($auth.user && (!startedBy || startedBy === $auth.user.id)) {
       userStats.optimisticIncrement(duration);
       recordSession(mode, duration).then(() => userStats.refresh()).catch(() => {});
     }

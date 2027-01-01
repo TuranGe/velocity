@@ -29,16 +29,10 @@
       rankStatus = 'No sessions yet this week.';
       const account = user;
       if (!account || rows.some(row => row.id === account.id)) return;
-      const limit = 100;
-      for (let offset = 0; offset <= 10000; offset += limit) {
-        const { leaderboard } = await fetchLeaderboard({ period: 'week', search: account.username, limit, offset, signal });
-        const mine = leaderboard.find(row => row.id === account.id);
-        if (mine) {
-          rows = [...rows, mine];
-          return;
-        }
-        if (leaderboard.length < limit) return;
-      }
+      // The search also finds longer usernames that contain this one.
+      const { leaderboard } = await fetchLeaderboard({ period: 'week', search: account.username, limit: 100, signal });
+      const mine = leaderboard.find(row => row.id === account.id);
+      if (mine) rows = [...rows, mine];
     } catch {
       rankStatus = 'Rankings are unavailable.';
     }
