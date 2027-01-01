@@ -1,181 +1,65 @@
 <script>
   import { onMount } from 'svelte';
-  import { tasks } from '$lib/stores/tasks';
   import { auth, userStats } from '$lib/stores/api';
-  import { initGSAP } from '$lib/utils/gsap';
+  import { tasks } from '$lib/stores/tasks';
+  import { computeWeeklyStats } from '$lib/utils/weeklyStats';
+  import { plural } from '$lib/utils/display';
+  import SignIn from '$lib/components/SignIn.svelte';
+  import Counter from '$lib/components/Counter.svelte';
+  import WeekChart from '$lib/components/WeekChart.svelte';
+  import PercentDial from '$lib/components/PercentDial.svelte';
 
-  let gsap, ScrollTrigger;
-
+  let loading = true;
   onMount(async () => {
-    ({ gsap, ScrollTrigger } = await initGSAP());
-
-    gsap.fromTo('.stats-page',
-      { opacity: 0, y: 24 },
-      { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }
-    );
-
-    ScrollTrigger.batch('.stat-bar-fill', {
-      onEnter: (els) => {
-        els.forEach(el => {
-          const pct = el.getAttribute('data-pct') ?? '0';
-          gsap.fromTo(el, { width: '0%' }, { width: pct + '%', duration: 1.2, ease: 'power3.out' });
-        });
-      },
-      start: 'top 85%',
-    });
-
-    gsap.fromTo('.stat-card',
-      { opacity: 0, scale: 0.94, y: 20 },
-      { opacity: 1, scale: 1, y: 0, duration: 0.6, stagger: 0.1, ease: 'power3.out', delay: 0.2 }
-    );
-
-    if ($auth.user) userStats.refresh();
+    if ($auth.user) await userStats.refresh();
+    loading = false;
   });
-
-  // All numbers come from the database via userStats — never from
-  // localStorage, which a user could edit to inflate their stats.
-  $: totalMinutes = $userStats.totalMinutes;
-  $: totalHours = (totalMinutes / 60).toFixed(1);
-  $: totalSessions = $userStats.totalSessions;
-  $: doneTasks = $tasks.filter(t => t.done).length;
-  $: totalTasks = $tasks.length;
-  $: completionPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
+  $: hours = Number(($userStats.totalMinutes / 60).toFixed(1));
+  $: done = $tasks.filter(task => task.done).length;
+  $: week = computeWeeklyStats($userStats.daily);
 </script>
 
-<svelte:head>
-  <title>Stats — Velocity Timer</title>
-</svelte:head>
-
-<div class="stats-page">
-  <div class="stats-container">
-    <header class="stats-header">
-      <span class="stats-label font-mono">YOUR VELOCITY</span>
-      <h1 class="stats-title">Focus Statistics</h1>
-      <p class="stats-sub">
-        All-time productivity data
-        {#if $auth.user}
-          · <span class="user-tag">{$auth.user.username}</span>
-        {/if}
-      </p>
-    </header>
-
-    {#if !$auth.user}
-      <div class="auth-wall">
-        <div class="auth-wall-icon">🔒</div>
-        <h2 class="auth-wall-title">Stats Locked</h2>
-        <p class="auth-wall-desc">Sign in to see your focus time, completed sessions, and progress data.</p>
-        <a href="/profile" class="auth-wall-btn font-mono">Sign In →</a>
-      </div>
-    {:else}
-
-    <div class="big-stats">
-      <div class="stat-card primary">
-        <div class="stat-num font-mono">{totalSessions}</div>
-        <div class="stat-label">Completed Sessions</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-num font-mono">{totalMinutes}</div>
-        <div class="stat-label">Minutes Focused</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-num font-mono">{totalHours}</div>
-        <div class="stat-label">Hours</div>
-      </div>
+<svelte:head><title>Stats | Velocity</title></svelte:head>
+<div class="page">
+  <h1>Your focus so far</h1>
+  {#if !$auth.user}
+    <div class="panel row">Sign in to see your focus time, streak and tasks. <SignIn/></div>
+  {:else if !$userStats.loaded}
+    <p class="panel" role="status">{loading ? 'Loading stats…' : 'Could not load stats.'}</p>
+  {:else}
+    <div class="panel totals">
+      <Counter label="Minutes focused" value={$userStats.totalMinutes} minimum={5}/>
+      <Counter label="Sessions" value={$userStats.totalSessions} minimum={3}/>
+      <p class="muted">That is <strong>{hours} {plural(hours, 'hour')}</strong> of focus since you joined.</p>
     </div>
-
-    <div class="progress-section">
-      <div class="progress-header">
-        <span class="progress-label font-mono">TASK COMPLETION</span>
-        <span class="progress-pct font-mono text-accent">{completionPct}%</span>
-      </div>
-      <div class="progress-track">
-        <div class="stat-bar-fill" data-pct={completionPct} style="width: 0%"
-          role="progressbar" aria-valuenow={completionPct} aria-valuemin="0" aria-valuemax="100"></div>
-      </div>
-      <div class="progress-footer">
-        <span>{doneTasks} done</span>
-        <span>{totalTasks - doneTasks} left</span>
-      </div>
-    </div>
-
-    <div class="breakdown-section">
-      <h2 class="section-heading font-mono">Session Breakdown</h2>
-      <div class="breakdown-bars">
-        {#each [
-          { label: 'Completed Sessions', value: totalSessions, max: Math.max(totalSessions, 10) },
-          { label: 'Tasks Completed',    value: doneTasks,     max: Math.max(totalTasks, 10) },
-        ] as item}
-          <div class="breakdown-row">
-            <span class="breakdown-label">{item.label}</span>
-            <div class="breakdown-track">
-              <div class="stat-bar-fill" data-pct={item.max > 0 ? (item.value / item.max) * 100 : 0} style="width: 0%"></div>
-            </div>
-            <span class="breakdown-val font-mono">{item.value}</span>
+    <div class="split">
+      <WeekChart days={week.chartDays} streak={$userStats.currentStreak}/>
+      <section class="panel progress">
+        {#if $tasks.length}
+          <PercentDial value={done} total={$tasks.length}/>
+          <div>
+            <h2>{done} of {$tasks.length} {plural($tasks.length, 'task')} done</h2>
+            <p class="muted">{$tasks.length - done} left</p>
           </div>
-        {/each}
-      </div>
+        {:else}
+          <h2>No tasks yet</h2>
+          <a class="pill outline" href="/">Go to Timer</a>
+        {/if}
+      </section>
     </div>
-
-    <div class="quote-block">
-      <blockquote class="quote-text">"The secret of getting ahead is getting started."</blockquote>
-      <cite class="quote-cite font-mono">— Mark Twain</cite>
-    </div>
-
-    <a href="/" class="btn-back">← Back to Timer</a>
-    {/if}
-  </div>
+  {/if}
 </div>
 
 <style>
-  .stats-page { padding: 3rem 2rem; min-height: calc(100vh - 60px); will-change: transform, opacity; }
-  .stats-container { max-width: 700px; margin: 0 auto; display: flex; flex-direction: column; gap: 3rem; }
-  .stats-header { text-align: center; }
-  .stats-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.2em; color: var(--accent); text-transform: uppercase; }
-  .stats-title { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.03em; margin-top: 0.5rem; color: var(--text-primary); }
-  .stats-sub { font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.5rem; }
-  .user-tag { color: var(--accent); }
-  .big-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; }
-  .stat-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); padding: 1.75rem 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; text-align: center; will-change: transform, opacity; transition: border-color var(--transition-base), box-shadow var(--transition-base); }
-  .stat-card:hover { border-color: var(--border-base); box-shadow: var(--shadow-md); }
-  .stat-card.primary { border-color: var(--accent); box-shadow: var(--shadow-glow); }
-  .stat-num { font-size: 3rem; font-weight: 700; color: var(--accent); line-height: 1; }
-  .stat-label { font-size: 0.72rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; }
-  .progress-section { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); padding: 1.75rem; display: flex; flex-direction: column; gap: 1rem; }
-  .progress-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; letter-spacing: 0.12em; color: var(--text-secondary); }
-  .progress-track { height: 6px; background: var(--bg-overlay); border-radius: 99px; overflow: hidden; }
-  .stat-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 100%); border-radius: 99px; box-shadow: 0 0 8px var(--accent-glow); will-change: width; }
-  .progress-footer { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-tertiary); }
-  .breakdown-section { display: flex; flex-direction: column; gap: 1.25rem; }
-  .section-heading { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.15em; color: var(--text-secondary); text-transform: uppercase; }
-  .breakdown-bars { display: flex; flex-direction: column; gap: 1rem; }
-  .breakdown-row { display: grid; grid-template-columns: 180px 1fr 48px; align-items: center; gap: 1rem; }
-  .breakdown-label { font-size: 0.8rem; color: var(--text-secondary); }
-  .breakdown-val { font-size: 0.875rem; color: var(--accent); text-align: right; }
-  .breakdown-track { height: 4px; background: var(--bg-overlay); border-radius: 99px; overflow: hidden; }
-  .quote-block { border-left: 2px solid var(--accent); padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
-  .quote-text { font-size: 1rem; font-style: italic; color: var(--text-secondary); line-height: 1.6; }
-  .quote-cite { font-size: 0.7rem; letter-spacing: 0.1em; color: var(--accent); text-transform: uppercase; }
-  .btn-back { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); padding: 0.625rem 1.25rem; border: 1px solid var(--border-base); border-radius: var(--radius-md); align-self: center; transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast); }
-  .btn-back:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-subtle); }
-  .text-accent { color: var(--accent); }
-  .auth-wall {
-    display: flex; flex-direction: column; align-items: center; gap: 1rem;
-    padding: 4rem 2rem; background: var(--bg-surface); border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xl); text-align: center;
-  }
-  .auth-wall-icon { font-size: 2.5rem; }
-  .auth-wall-title { font-size: 1.4rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.02em; }
-  .auth-wall-desc { font-size: 0.875rem; color: var(--text-secondary); line-height: 1.6; max-width: 340px; }
-  .auth-wall-btn {
-    margin-top: 0.5rem; padding: 0.65rem 1.5rem; background: var(--accent); color: white;
-    border-radius: var(--radius-md); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em;
-    text-transform: uppercase; text-decoration: none;
-    transition: background var(--transition-fast), box-shadow var(--transition-fast);
-  }
-  .auth-wall-btn:hover { background: var(--accent-hover); box-shadow: 0 0 20px var(--accent-glow); }
-  @media (max-width: 600px) {
-    .stats-page { padding: 2rem 1rem; }
-    .stat-num { font-size: 2.2rem; }
-    .breakdown-row { grid-template-columns: 1fr 1fr 36px; gap: 0.5rem; }
+  .totals { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: end; gap: 40px 64px; padding: 36px; }
+  .totals p { flex: 1 1 200px; font-size: 26px; line-height: 1.3; }
+  strong { color: var(--ink); }
+  .split { --chart-width: 480px; }
+  .progress { --diameter: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; }
+  .progress p { margin-top: 4px; }
+  @media (max-width: 768px) {
+    .totals { --digit: 44px; gap: 22px 28px; padding: 22px; }
+    .totals p { font-size: 18px; }
+    .progress { flex-direction: row; gap: 20px; text-align: left; }
   }
 </style>

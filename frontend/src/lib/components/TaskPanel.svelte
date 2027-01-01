@@ -223,10 +223,10 @@
   .steps button:hover { background: var(--key); border-radius: 22px; }
   .suggestions button { background: var(--panel); border-radius: 22px; padding: 0 14px; }
   .remove { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .remove button { flex: none; color: var(--accent); }
+  .remove button { flex: none; color: var(--accent-text); }
   .choices { display: flex; gap: 12px; }
   .choices > * { flex: 1; border-radius: 22px; }
-  .clear { border: 1.5px solid var(--accent); color: var(--accent); font-weight: 600; }
+  .clear { border: 1.5px solid var(--accent-text); color: var(--accent-text); font-weight: 600; }
   @media (max-width: 768px) {
     section { padding: 0 4px; }
     .intro { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

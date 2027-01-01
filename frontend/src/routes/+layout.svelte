@@ -1,7 +1,6 @@
 <script>
   import '../app.css';
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
   import { theme } from '$lib/stores/theme';
   import { timer } from '$lib/stores/timer';
   import Navbar from '$lib/components/Navbar.svelte';
@@ -135,7 +134,7 @@
 
 <div class="theme-wipe" bind:this={wipeEl} aria-hidden="true"></div>
 <Navbar {toggleTheme} />
-<main class:legacy={$page.url.pathname !== '/'}>
+<main>
   {#key $pageOwner}<slot />{/key}
 </main>
 <Toaster />

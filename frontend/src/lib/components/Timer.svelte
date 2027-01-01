@@ -91,8 +91,8 @@
 <svelte:window on:keydown={shortcuts} on:focus={refresh}/>
 <svelte:document on:visibilitychange={refresh}/>
 
-<section aria-label="Timer" class:resting>
-  <div class="modes" role="group" aria-label="Timer mode">
+<section class="panel" aria-label="Timer" class:resting>
+  <div class="modes segments" role="group" aria-label="Timer mode">
     {#each modes as item}
       <button disabled={running} aria-pressed={item.id === mode.id} on:click={() => choose(item.id)}>{item.name}</button>
     {/each}
@@ -139,7 +139,6 @@
 <style>
   section {
     --mode: var(--focus);
-    --shade: rgb(27 28 26 / 50%);
     --shine: #ffffff80;
     display: flex;
     flex-direction: column;
@@ -148,22 +147,11 @@
     padding: 30px;
     width: 100%;
     border-radius: 44px;
-    background: var(--panel);
-    box-shadow: inset 0 2px var(--light-edge), inset 0 -3px var(--shadow-edge), 0 28px 44px -26px var(--shade);
   }
-  :global([data-theme=dark]) section { --shade: #000c; --shine: #ffffff25; }
+  :global([data-theme=dark]) section { --shine: #ffffff25; }
   .resting { --mode: var(--break); }
-  .modes {
-    display: flex;
-    width: 100%;
-    gap: 4px;
-    padding: 5px;
-    border-radius: 30px;
-    background: var(--recess);
-    box-shadow: inset 0 2px 4px #0004;
-  }
-  .modes button { flex: 1 1 auto; padding: 0 14px; border-radius: 24px; font-weight: 600; }
-  .modes button[aria-pressed=true] { background: var(--key-active); box-shadow: 0 2px 5px #0006; }
+  .modes { width: 100%; }
+  .modes button { padding: 0 14px; }
   .base { display: grid; width: 100%; align-items: center; grid-template-columns: 1fr auto 1fr; gap: 16px; }
   .session { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   .dots { display: flex; gap: 10px; }

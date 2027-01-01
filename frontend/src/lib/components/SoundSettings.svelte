@@ -77,12 +77,12 @@
 </Modal>
 
 <style>
-  input { width: 100%; accent-color: var(--accent); }
+  input { width: 100%; accent-color: var(--accent-text); }
   form, .tracks { display: flex; gap: 8px; }
   .tracks { flex-wrap: wrap; }
   button:not(.solid, .close) { background: var(--key); padding: 0 14px; border-radius: 22px; flex: auto; }
   form input { min-width: 0; }
   form button:not(.solid) { flex: none; }
-  button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); }
+  button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent-text); }
   p { color: var(--muted); }
 </style>
