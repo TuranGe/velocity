@@ -1,711 +1,204 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
-  import { timer, progress, timeDisplay, LABELS, DURATIONS } from '$lib/stores/timer';
-  import ProgressRing from './ProgressRing.svelte';
-  import { initGSAP, magneticHover, glitchText } from '$lib/utils/gsap';
-  import { recordSession, auth, userStats } from '$lib/stores/api';
-  import { tasks } from '$lib/stores/tasks';
-  import { notifyTimerComplete, notifyLongBreakSuggestion, isNotificationSupported, getPermission, requestNotificationPermission } from '$lib/utils/notifications';
-  import { toast } from '$lib/stores/toast';
-  import ShortcutsOverlay from './ShortcutsOverlay.svelte';
-  let showShortcuts = false;
-
-  let gsap;
-  let timerEl;
-  let timeEl;
-  let modeEl;
-  let startBtnEl;
-  let cleanups = [];
-  let lastStatus = '';
-  let showCustomInput = false;
-  let customMinutes = 45;
+  import { onMount, tick } from 'svelte';
+  import { timer } from '$lib/stores/timer';
+  import TimerDial from './TimerDial.svelte';
+  import Modal from './Modal.svelte';
 
   const modes = [
-    { id: 'focus',       label: 'Focus',  shortcut: 'F' },
-    { id: 'short-break', label: 'Short',  shortcut: 'S' },
-    { id: 'long-break',  label: 'Long',   shortcut: 'L' },
-    { id: 'custom',      label: 'Custom', shortcut: 'C' },
+    { id: 'focus', name: 'Focus', key: 'f' },
+    { id: 'short-break', name: 'Short', key: 's' },
+    { id: 'long-break', name: 'Long', key: 'l' },
+    { id: 'custom', name: 'Custom', key: 'c' }
   ];
+  let custom = false;
+  let minutes = 45;
+  let input;
+  let now = 0;
+  $: running = $timer.status === 'running';
+  $: mode = modes.find(item => item.id === $timer.mode);
+  $: resting = mode.id.endsWith('-break');
+  $: label = resting ? mode.name + ' break' : mode.name;
+  $: end = now ? new Date(now + $timer.remaining * 1000).toTimeString().slice(0, 5) : '--:--';
 
-  function handleModeChange(mode) {
-    if ($timer.status === 'running') return;
-    if (mode === 'custom') {
-      showCustomInput = true;
-      return;
-    }
-    showCustomInput = false;
-    animateModeChange();
-    if (modeEl) glitchText(modeEl, 0.6, LABELS[mode]);
-    timer.setMode(mode);
+  function refresh() {
+    now = Date.now();
   }
 
-  function applyCustomDuration() {
-    if ($timer.status === 'running') return;
-    const mins = Math.max(1, Math.min(180, customMinutes));
-    timer.setDuration('custom', mins);
-    animateModeChange();
-    timer.setMode('custom');
-    showCustomInput = false;
-  }
-
-  onMount(async () => {
-    ({ gsap } = await initGSAP());
-
-    const tl = gsap.timeline({ delay: 0.2 });
-    tl.fromTo('.timer-modes',
-      { opacity: 0, y: -16 },
-      { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' }
-    )
-    .fromTo('.timer-ring-wrap',
-      { opacity: 0, scale: 0.85, rotation: -8 },
-      { opacity: 1, scale: 1, rotation: 0, duration: 0.9, ease: 'velBounce' },
-      '-=0.2'
-    )
-    .fromTo('.timer-display',
-      { opacity: 0, y: 10 },
-      { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' },
-      '-=0.4'
-    )
-    .fromTo('.timer-actions',
-      { opacity: 0, y: 20 },
-      { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' },
-      '-=0.3'
-    );
-
-    if (startBtnEl) {
-      cleanups.push(magneticHover(startBtnEl, 0.5));
-    }
-
-    const onKey = (e) => {
-      if (e.target instanceof HTMLInputElement) return;
-      if (e.code === 'Space') { e.preventDefault(); handleStartPause(); }
-      if (e.key === 'r' || e.key === 'R') timer.reset();
-      if (e.key === '?') { e.preventDefault(); showShortcuts = !showShortcuts; }
-      if ($timer.status === 'running') return;
-      if (e.key === 'f' || e.key === 'F') timer.setMode('focus');
-      if (e.key === 's' || e.key === 'S') timer.setMode('short-break');
-      if (e.key === 'l' || e.key === 'L') timer.setMode('long-break');
-      if (e.key === 'c' || e.key === 'C') timer.setMode('custom');
-    };
-    window.addEventListener('keydown', onKey);
-    cleanups.push(() => window.removeEventListener('keydown', onKey));
-  });
-
-  onDestroy(() => {
-    // Don't stop the timer on unmount - keep it running during navigation
-    cleanups.forEach(fn => fn());
-  });
-
-  $: if ($timer.lastCompleted) {
-    const { mode, duration } = $timer.lastCompleted;
-    timer.clearLastCompleted();
-    // Record session for all modes
-    if ($auth.user) {
-      userStats.optimisticIncrement(duration);
-      recordSession(mode, duration)
-        .then(() => userStats.refresh())
-        .catch(() => {});
-    }
-    // Add elapsed time to all selected tasks — any mode counts
-    tasks.addTime(duration);
-    // Browser notification if tab is in background
-    notifyTimerComplete(mode);
-    maybePromptNotifications();
-  }
-
-  // Gentle, one-time nudge: after the user's first completed session,
-  // if they haven't been asked about notifications yet, offer to turn
-  // them on (so timer/task alerts can reach them when the tab is in
-  // the background). Never asks again after the first time.
-  const NOTIF_PROMPT_KEY = 'velocity-notif-prompt-shown';
-  function maybePromptNotifications() {
-    if (!isNotificationSupported()) return;
-    if (getPermission() !== 'default') return; // already granted or denied
-    if (localStorage.getItem(NOTIF_PROMPT_KEY)) return;
-    localStorage.setItem(NOTIF_PROMPT_KEY, '1');
-
-    toast.withAction(
-      "🔔 Want notifications when the timer finishes?",
-      { label: "Enable", onClick: () => requestNotificationPermission() },
-      'info'
-    );
-  }
-
-  // After 4 completed focus sessions, suggest a long break.
-  $: if ($timer.suggestLongBreak) {
-    timer.clearLongBreakSuggestion();
-    toast.info("🎉 4 focus sessions complete! Time for a long break.", 6000);
-    notifyLongBreakSuggestion();
-  }
-
-  $: if (gsap && $timer.status !== lastStatus) {
-    const s = $timer.status;
-    lastStatus = s;
-
-    if (s === 'running') {
-      gsap.fromTo('.time-digit',
-        { scale: 1.06 },
-        { scale: 1, duration: 0.4, ease: 'power3.out', stagger: 0.04 }
-      );
-    }
-
-    if (s === 'completed') {
-      completionBurst();
-    }
-
-    if (s === 'idle') {
-      gsap.fromTo('.timer-ring-wrap',
-        { scale: 0.97 },
-        { scale: 1, duration: 0.5, ease: 'velBounce' }
-      );
-    }
-  }
-
-  function completionBurst() {
-    if (!gsap) return;
-    const tl = gsap.timeline();
-    tl.to('.timer-ring-wrap', { scale: 1.06, duration: 0.25, ease: 'power2.out' })
-      .to('.timer-ring-wrap', { scale: 1, duration: 0.5, ease: 'velBounce' })
-      .to('.timer-display', { color: 'var(--accent)', duration: 0.3, ease: 'none' }, 0)
-      .to('.completion-flash', { opacity: 0.15, duration: 0.15, yoyo: true, repeat: 3 }, 0);
-
-    // Haptic shake on the timer section
-    gsap.to('.timer-section', {
-      keyframes: [
-        { x: -6, duration: 0.06 },
-        { x: 6,  duration: 0.06 },
-        { x: -5, duration: 0.06 },
-        { x: 5,  duration: 0.06 },
-        { x: -3, duration: 0.05 },
-        { x: 0,  duration: 0.05 },
-      ],
-      ease: 'none',
-      delay: 0.1,
+  onMount(() => {
+    let clock;
+    const stop = timer.subscribe(state => {
+      refresh();
+      clearTimeout(clock);
+      if (state.status !== 'running') scheduleRefresh(state.remaining);
     });
 
-    if (modeEl) glitchText(modeEl, 0.6, LABELS['custom']);
-  }
-
-  function handleStartPause() {
-    if (!gsap) return;
-    gsap.to(startBtnEl, { scale: 0.93, duration: 0.08, yoyo: true, repeat: 1, ease: 'power2.inOut' });
-
-    if ($timer.status === 'running') {
-      timer.pause();
-    } else if ($timer.status === 'completed') {
-      // Reset first, then start fresh
-      timer.reset();
-      animateModeChange();
-      setTimeout(() => timer.start(), 50);
-    } else {
-      timer.start();
+    function scheduleRefresh(remaining) {
+      const untilNextMinute = 60000 - (Date.now() + remaining * 1000) % 60000;
+      clock = setTimeout(() => {
+        refresh();
+        scheduleRefresh(remaining);
+      }, untilNextMinute);
     }
+
+    return () => {
+      stop();
+      clearTimeout(clock);
+    };
+  });
+
+  async function choose(id) {
+    if (running) return;
+    if (id === 'custom') {
+      custom = true;
+      await tick();
+      input?.select();
+    } else timer.setMode(id);
   }
 
-  function animateModeChange() {
-    if (!gsap) return;
-    gsap.timeline()
-      .to('.timer-ring-wrap', { scale: 0.94, rotation: 5, duration: 0.2, ease: 'power2.in' })
-      .to('.timer-ring-wrap', { scale: 1, rotation: 0, duration: 0.5, ease: 'velBounce' });
-    gsap.fromTo('.timer-display', { opacity: 0.3 }, { opacity: 1, duration: 0.4 });
+  function applyDuration() {
+    if (running || !Number.isInteger(minutes) || minutes < 1 || minutes > 180) return;
+    timer.setDuration('custom', minutes);
+    timer.setMode('custom');
+    custom = false;
   }
 
-  $: timeChars = $timeDisplay.split('');
+  function toggle() {
+    if (running) return timer.pause();
+    if ($timer.status === 'completed') timer.reset();
+    timer.start();
+  }
+
+  function skip() {
+    const cycle = ['focus', 'short-break', 'long-break'];
+    timer.setMode(cycle[(cycle.indexOf(mode.id) + 1) % cycle.length]);
+  }
+
+  function shortcuts(event) {
+    if (!(event.target instanceof Element) || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    if (event.target.closest('input, textarea, select, [contenteditable], dialog') || document.querySelector('dialog[open]')) return;
+    if (event.code === 'Space') {
+      if (event.target.closest('button, a') && !event.target.closest('.modes, .actions')) return;
+      event.preventDefault();
+      toggle();
+    }
+    const key = event.key.toLowerCase();
+    if (key === 'r') timer.reset();
+    const target = modes.find(item => item.key === key);
+    if (target) choose(target.id);
+  }
 </script>
 
-<section bind:this={timerEl} class="timer-section">
-  <div class="completion-flash" aria-hidden="true"></div>
+<svelte:window on:keydown={shortcuts} on:focus={refresh}/>
+<svelte:document on:visibilitychange={refresh}/>
 
-  <div class="timer-modes" role="tablist" aria-label="Timer mode">
-    {#each modes as mode}
-      <button
-        role="tab"
-        aria-selected={$timer.mode === mode.id}
-        aria-disabled={$timer.status === 'running'}
-        class="mode-btn"
-        class:active={$timer.mode === mode.id}
-        disabled={$timer.status === 'running'}
-        on:click={() => handleModeChange(mode.id)}
-        title={$timer.status === 'running' ? 'Stop the timer before switching modes' : `Shortcut: ${mode.shortcut}`}
-      >
-        {mode.label}
-        <span class="mode-shortcut">{mode.shortcut}</span>
-      </button>
+<section aria-label="Timer" class:resting>
+  <div class="modes" role="group" aria-label="Timer mode">
+    {#each modes as item}
+      <button disabled={running} aria-pressed={item.id === mode.id} on:click={() => choose(item.id)}>{item.name}</button>
     {/each}
   </div>
-  <p class="sr-only" aria-live="polite">
-    {$timer.status === 'running' ? 'Timer is running. Stop or reset before changing modes.' : ''}
-  </p>
-
-  {#if showCustomInput}
-    <div class="custom-input-row">
-      <!-- svelte-ignore a11y-autofocus -->
-      <input
-        class="custom-min-input"
-        type="number"
-        bind:value={customMinutes}
-        min="1"
-        max="180"
-        placeholder="Minutes"
-        on:keydown={e => e.key === 'Enter' && applyCustomDuration()}
-        autofocus
-      />
-      <span class="custom-unit">m</span>
-      <button class="custom-apply" on:click={applyCustomDuration}>Start</button>
-      <button class="custom-cancel" on:click={() => showCustomInput = false}>✕</button>
-    </div>
-  {/if}
-
-  <div class="timer-ring-wrap">
-    <ProgressRing
-      progress={$progress}
-      size={280}
-      strokeWidth={3}
-      status={$timer.status}
-    />
-
-    <div class="timer-display" aria-live="polite" aria-atomic="true">
-      <div class="time-digits" aria-label={$timeDisplay}>
-        {#each timeChars as char, i}
-          {#if char === ':'}
-            <span class="time-colon font-mono">:</span>
-          {:else}
-            <span class="time-digit font-mono">{char}</span>
-          {/if}
+  <TimerDial {label}/>
+  <div class="base">
+    <div class="session">
+      <span><span class="prefix">Session </span>{$timer.session} of 4</span>
+      <span class="dots" aria-hidden="true">
+        {#each [1, 2, 3, 4] as n}
+          <i class:past={n < $timer.session} class:current={n === $timer.session}></i>
         {/each}
-      </div>
-
-      <div class="timer-mode-label" bind:this={modeEl}>
-        {LABELS[$timer.mode]}
-      </div>
-
-      <div class="session-indicator" aria-label="Pomodoro cycle {$timer.session}/4">
-        {#each Array(4) as _, i}
-          <span
-            class="session-dot"
-            class:filled={$timer.suggestLongBreak || i < $timer.session - 1 || ($timer.status === 'completed' && $timer.mode === 'focus' && i === $timer.session - 1)}
-          ></span>
-        {/each}
-      </div>
+      </span>
     </div>
-  </div>
-
-  <div class="timer-actions">
-    <button
-      class="btn-reset"
-      on:click={() => timer.reset()}
-      aria-label="Reset timer"
-      title="Reset (R)"
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <polyline points="1 4 1 10 7 10"/>
-        <path d="M3.51 15a9 9 0 1 0 .49-3.51"/>
-      </svg>
-    </button>
-
-    <button
-      bind:this={startBtnEl}
-      class="btn-start"
-      class:running={$timer.status === 'running'}
-      on:click={handleStartPause}
-      aria-label={$timer.status === 'running' ? 'Pause timer' : 'Start timer'}
-      title="Start/Pause (Space)"
-    >
-      {#if $timer.status === 'running'}
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="6" y="4" width="4" height="16" rx="1"/>
-          <rect x="14" y="4" width="4" height="16" rx="1"/>
+    <div class="actions">
+      <button aria-label="Reset" on:click={timer.reset}>
+        <svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5"/></svg>
+      </button>
+      <button class="primary" aria-label={running ? 'Pause' : 'Start'} on:click={toggle}>
+        <svg width="30" height="30" viewBox="0 0 24 24">
+          {#if running}<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="4"/>
+          {:else}<path d="M7 5l11 7-11 7z" fill="currentColor"/>{/if}
         </svg>
-      {:else}
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-          <polygon points="5 3 19 12 5 21 5 3"/>
-        </svg>
-      {/if}
-    </button>
-
-    <button
-      class="btn-skip"
-      on:click={() => {
-        const modeList = ['focus', 'short-break', 'long-break'];
-        const idx = modeList.indexOf($timer.mode);
-        timer.setMode(modeList[(idx + 1) % modeList.length]);
-      }}
-      aria-label="Skip to next mode"
-      title="Skip"
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <polygon points="5 4 15 12 5 20 5 4"/>
-        <line x1="19" y1="5" x2="19" y2="19"/>
-      </svg>
-    </button>
-  </div>
-
-  <div class="timer-stats">
-    <div class="stat-item">
-      <span class="stat-value font-mono">{$auth.user ? $userStats.totalSessions : $timer.completedSessions}</span>
-      <span class="stat-label">Session</span>
+      </button>
+      <button aria-label="Skip" on:click={skip}>
+        <svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18.5 5v14"/></svg>
+      </button>
     </div>
-    <div class="stat-divider"></div>
-    <div class="stat-item">
-      <span class="stat-value font-mono">{$auth.user ? $userStats.totalMinutes : Math.floor($timer.totalFocusTime / 60)}</span>
-      <span class="stat-label">Minutes focused</span>
-    </div>
+    <div class="end">{resting ? 'Back at' : 'Ends at'} <strong>{end}</strong></div>
   </div>
-
-  <button class="keyboard-hint" on:click={() => showShortcuts = true} title="View all shortcuts">
-    <kbd>Space</kbd> timer start / pause &nbsp;·&nbsp;
-    <kbd>R</kbd> timer reset &nbsp;·&nbsp;
-    <kbd>F</kbd> / <kbd>S</kbd> / <kbd>L</kbd> timer modes &nbsp;·&nbsp;
-    <kbd>?</kbd> all shortcuts
-  </button>
 </section>
 
-<ShortcutsOverlay bind:show={showShortcuts} />
+<Modal show={custom} label="Custom duration" on:close={() => custom = false}>
+  <h2>Custom duration</h2>
+  <form on:submit|preventDefault={applyDuration}>
+    <label>Minutes (1–180)
+      <input class="ui-field" type="number" min="1" max="180" required bind:value={minutes} bind:this={input}/>
+    </label>
+    <button type="button" on:click={() => custom = false}>Cancel</button>
+    <button class="solid">Apply</button>
+  </form>
+</Modal>
 
 <style>
-  .timer-section {
+  section {
+    --mode: var(--focus);
+    --shade: rgb(27 28 26 / 50%);
+    --shine: #ffffff80;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2rem;
-    padding: 3rem 1rem;
-    position: relative;
+    gap: 26px;
+    padding: 30px;
+    width: 100%;
+    border-radius: 44px;
+    background: var(--panel);
+    box-shadow: inset 0 2px var(--light-edge), inset 0 -3px var(--shadow-edge), 0 28px 44px -26px var(--shade);
   }
-
-  .completion-flash {
-    position: fixed;
-    inset: 0;
-    background: var(--accent);
-    pointer-events: none;
-    opacity: 0;
-    z-index: 50;
-  }
-
-  .timer-modes {
+  :global([data-theme=dark]) section { --shade: #000c; --shine: #ffffff25; }
+  .resting { --mode: var(--break); }
+  .modes {
     display: flex;
-    gap: 0.25rem;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 4px;
+    width: 100%;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 30px;
+    background: var(--recess);
+    box-shadow: inset 0 2px 4px #0004;
   }
-
-  .mode-btn {
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 0.5rem 1.25rem;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--text-tertiary);
-    transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
-    position: relative;
-  }
-
-  .mode-btn:hover { color: var(--text-secondary); }
-
-  .mode-btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.45;
-  }
-  .mode-btn:disabled:hover { color: var(--text-tertiary); }
-  .mode-btn.active:disabled { opacity: 0.7; }
-
-  .mode-btn.active {
-    background: var(--accent);
-    color: white;
-    box-shadow: 0 0 16px var(--accent-glow);
-  }
-
-  .mode-shortcut {
-    font-size: 0.6rem;
-    opacity: 0.5;
-    margin-left: 0.3em;
-    vertical-align: super;
-  }
-
-  .custom-input-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--bg-elevated);
-    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-    border-radius: 12px;
-    animation: slideDown 0.18s ease;
-  }
-  @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
-
-  .custom-min-input {
-    width: 64px;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--text-primary);
-    font-family: var(--font-mono);
-    font-size: 1.1rem;
-    font-weight: 700;
-    text-align: center;
-    -moz-appearance: textfield;
-  }
-  .custom-min-input::-webkit-outer-spin-button,
-  .custom-min-input::-webkit-inner-spin-button { -webkit-appearance: none; }
-
-  .custom-unit {
-    font-size: 0.72rem;
-    color: var(--text-tertiary);
-    font-family: var(--font-mono);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
-
-  .custom-apply {
-    flex: 1;
-    padding: 0.35rem 0.75rem;
-    background: var(--accent);
-    color: white;
-    border-radius: 8px;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    transition: background 0.15s;
-  }
-  .custom-apply:hover { background: var(--accent-hover); }
-
-  .custom-cancel {
-    width: 24px; height: 24px;
-    display: grid; place-items: center;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-tertiary);
-    font-size: 0.75rem;
-    transition: color 0.15s, background 0.15s;
-  }
-  .custom-cancel:hover { background: rgba(239,68,68,0.12); color: #ef4444; }
-
-  .timer-ring-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    will-change: transform;
-    /* Extra padding so scale(1.06) doesn't clip against parent edges */
-    padding: 12px;
-    margin: -12px;
-  }
-
-  .timer-display {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    will-change: opacity;
-  }
-
-  .time-digits {
-    display: flex;
-    align-items: baseline;
-    gap: 0.05em;
-  }
-
-  .time-digit {
-    font-size: 3.5rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--text-primary);
-    will-change: transform, opacity;
-    display: inline-block;
-  }
-
-  .time-colon {
-    font-size: 3rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--accent);
-    opacity: 0.8;
-    animation: blink 1s step-end infinite;
-  }
-
-  @keyframes blink {
-    0%, 100% { opacity: 0.8; }
-    50% { opacity: 0.2; }
-  }
-
-  .timer-mode-label {
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    color: var(--accent);
-    text-transform: uppercase;
-  }
-
-  .session-indicator {
-    display: flex;
-    gap: 6px;
-  }
-
-  .session-dot {
-    width: 6px;
-    height: 6px;
+  .modes button { flex: 1 1 auto; padding: 0 14px; border-radius: 24px; font-weight: 600; }
+  .modes button[aria-pressed=true] { background: var(--key-active); box-shadow: 0 2px 5px #0006; }
+  .base { display: grid; width: 100%; align-items: center; grid-template-columns: 1fr auto 1fr; gap: 16px; }
+  .session { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  .dots { display: flex; gap: 10px; }
+  i { width: 14px; height: 14px; border-radius: 50%; background: var(--recess); box-shadow: inset 0 1px 2px #0007; }
+  .past { background: var(--ink); }
+  .current { background: var(--mode); }
+  .actions { display: flex; gap: 18px; align-items: center; justify-content: center; }
+  .actions button {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
-    background: var(--border-base);
-    transition: background var(--transition-base), box-shadow var(--transition-base);
+    background: var(--key);
+    box-shadow: inset 0 1px var(--shine), inset 0 -3px rgb(0 0 0 / 22%), 0 6px 12px -4px var(--shade);
   }
-
-  .session-dot.filled {
-    background: var(--accent);
-    box-shadow: 0 0 6px var(--accent-glow);
-    animation: dot-pop 0.4s var(--spring) both;
+  .actions button:active { transform: translateY(2px); }
+  .actions .primary { width: 88px; height: 88px; color: var(--on-accent); background: var(--mode); }
+  svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .end { color: var(--muted); text-align: right; }
+  strong { display: block; color: var(--ink); }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  label { grid-column: 1 / -1; }
+  @media (max-width: 600px), (min-width: 961px) and (max-width: 1199px) {
+    section { padding: 16px 16px 20px; border-radius: 32px; gap: 14px; }
+    .modes button { padding: 0 8px; }
+    .base { grid-template-columns: auto auto; gap: 14px 0; }
+    .actions { grid-area: 1 / 1 / 2 / 3; }
+    .session { flex-direction: row-reverse; justify-content: flex-end; gap: 12px; align-items: center; }
+    .prefix { display: none; }
+    strong { display: inline; }
   }
-
-  @keyframes dot-pop {
-    0%   { transform: scale(0); opacity: 0; }
-    60%  { transform: scale(1.5); }
-    100% { transform: scale(1); opacity: 1; }
-  }
-
-  .timer-actions {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-  }
-
-  .btn-start {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
-    box-shadow: 0 0 0 0 var(--accent-glow);
-    will-change: transform;
-  }
-
-  .btn-start:hover {
-    background: var(--accent-hover);
-    box-shadow: 0 0 24px var(--accent-glow), 0 0 48px var(--orange-glow-sm);
-    transform: scale(1.05);
-  }
-
-  .btn-start.running {
-    box-shadow: 0 0 0 4px var(--accent-subtle), 0 0 20px var(--accent-glow);
-    animation: runningPulse 2s ease-in-out infinite;
-  }
-
-  @keyframes runningPulse {
-    0%, 100% { box-shadow: 0 0 0 4px var(--accent-subtle), 0 0 20px var(--accent-glow); }
-    50% { box-shadow: 0 0 0 8px transparent, 0 0 40px var(--accent-glow); }
-  }
-
-  .btn-reset, .btn-skip {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-base);
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
-  }
-
-  .btn-reset:hover, .btn-skip:hover {
-    background: var(--accent-subtle);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .timer-stats {
-    display: flex;
-    align-items: center;
-    gap: 2rem;
-    padding: 1rem 2rem;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-  }
-
-  .stat-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .stat-value {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--accent);
-    line-height: 1;
-  }
-
-  .stat-label {
-    font-size: 0.7rem;
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-  }
-
-  .stat-divider {
-    width: 1px;
-    height: 32px;
-    background: var(--border-base);
-  }
-
-  .keyboard-hint {
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.05em;
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 0.3rem 0.6rem;
-    border-radius: var(--radius-sm);
-    transition: color var(--transition-fast), background var(--transition-fast);
-  }
-  .keyboard-hint:hover {
-    color: var(--text-secondary);
-    background: var(--bg-elevated);
-  }
-
-  kbd {
-    display: inline-block;
-    padding: 1px 5px;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-base);
-    border-radius: 3px;
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    color: var(--text-secondary);
-  }
-
-  @media (max-width: 480px) {
-    .timer-section { gap: 1.25rem; padding: 1.75rem 0.75rem; }
-    .time-digit { font-size: 2.6rem; }
-    .time-colon { font-size: 2.2rem; }
-    .timer-ring-wrap :global(svg) { width: 230px; height: 230px; }
-    .keyboard-hint { display: none; }
-    .timer-stats { padding: 0.75rem 1.25rem; gap: 1.25rem; }
-    .stat-value { font-size: 1.2rem; }
-    .mode-btn { padding: 0.4rem 0.85rem; font-size: 0.65rem; }
-  }
-  @media (max-width: 360px) {
-    .time-digit { font-size: 2.2rem; }
-    .timer-ring-wrap :global(svg) { width: 200px; height: 200px; }
-    .mode-btn { padding: 0.35rem 0.6rem; letter-spacing: 0.05em; }
-    .mode-shortcut { display: none; }
+  @media (max-width: 359px) {
+    .modes button { padding: 0 2px; }
+    .base, .modes { font-size: 14px; }
+    .dots { gap: 6px; }
   }
 </style>
